@@ -149,12 +149,91 @@
     ['stores', 'ByLampa Store', 'https://bylampa.github.io/addon.js', 'Магазин ByLampa'],
     ['stores', 'K03Mad Store', 'https://k03mad.github.io/lampa/plugins/add-store.js', 'Магазин k03mad'],
     ['stores', 'LampaPlugins Store', 'https://lampaplugins.github.io/store/store.js', 'Расширенный каталог'],
-    ['stores', 'SkazTV / Pirates Store', 'https://skaztv.online/store.js', 'Магазин SkazTV']
+    ['stores', 'SkazTV / Pirates Store', 'https://skaztv.online/store.js', 'Магазин SkazTV'],
+
+    // --- Добавлено по скриншотам ---
+    ['online', 'Смотреть 4K', 'http://smotretk.com/online.js', 'Онлайн-просмотр 4K'],
+    ['online', 'Showy WTCH (free)', 'http://wtch.ch/m', 'Showy, бесплатная версия'],
+    ['online', 'Онлайн Filmix', 'https://bylampa.github.io/fx.js', 'Источник Filmix'],
+    ['online', 'Онлайн BWA', 'http://bwa.ad/rc', 'Источник BWA'],
+    ['online', 'Онлайн МОД (ByLampa)', 'https://bylampa.github.io/online_mod.js', 'Онлайн МОД, зеркало ByLampa'],
+    ['online', 'Источник ByLAMPA', 'http://pl.bylampa.online/bylampa_source.js', 'Источник ByLampa'],
+    ['online', 'Источник КП', 'https://bylampa.github.io/kp_source.js', 'Источник Кинопоиск'],
+    ['online', 'Комментарии Rezka', 'https://bylampa.github.io/rezka_comments.js', 'Комментарии Rezka'],
+
+    ['torrent', 'Torrents Style', 'https://bylampa.github.io/torrents_style.js', 'Стиль списка торрентов'],
+    ['torrent', 'Tracks (ByLampa)', 'https://bylampa.github.io/tracks.js', 'Названия дорожек, версия ByLampa'],
+    ['torrent', 'Remove TS', 'https://bylampa.github.io/remove_ts.js', 'Убрать элементы TS'],
+
+    ['interface', 'Nova Plus', 'https://bylampa.github.io/nova_plus.js', 'Nova Plus от ByLampa'],
+    ['interface', 'Picker', 'https://mragasferon.github.io/lampa-picker/picker.js', 'Picker (выбор контента)'],
+    ['interface', 'Лейбл сериала', 'https://bylampa.github.io/lable_serial.js', 'Метка на карточке сериала'],
+    ['interface', 'Card Elems Center', 'https://bylampa.github.io/full_center.js', 'Элементы карточки по центру'],
+    ['interface', 'Quality (ByLampa)', 'https://bylampa.github.io/quality.js', 'Качество на карточках'],
+    ['interface', 'Источник рейтинга (rate_on_main)', 'https://bylampa.github.io/rate_on_main.js', 'Рейтинг на главной'],
+    ['interface', 'Orig Title', 'https://bylampa.github.io/orig_title.js', 'Оригинальное название (ByLampa)'],
+    ['interface', 'Анимированные реакции', 'https://bylampa.github.io/animated_reaction.js', 'Анимация реакций'],
+    ['interface', 'Top ByLAMPA', 'https://bylampa.github.io/top.js', 'Топ от ByLampa'],
+    ['interface', 'Статус на старой карточке', 'https://bylampa.github.io/old_card_status.js', 'Статус на старом виде карточки'],
+    ['interface', 'Зарубежные подборки', 'https://bylampa.github.io/inter_movie.js', 'Подборки зарубежных фильмов'],
+    ['interface', 'Лого вместо названия (ByLampa)', 'https://bylampa.github.io/logo_title.js', 'Логотип вместо названия'],
+    ['interface', 'Трейлеры (ByLampa)', 'https://bylampa.github.io/trailers.js', 'Трейлеры на карточке'],
+    ['interface', 'Trailer Off', 'https://bylampa.github.io/trailer_off.js', 'Отключить трейлеры'],
+    ['interface', 'Трейлеры Rutube (rootu)', 'https://plugin.rootu.top/rutube.js', 'Трейлеры Rutube'],
+    ['interface', 'Мультфильмы', 'https://bylampa.github.io/mult.js', 'Раздел мультфильмов'],
+    ['interface', 'Снег', 'https://bylampa.github.io/snow.js', 'Падающий снег'],
+    ['interface', 'Рейтинг КП и IMDB (ByLampa)', 'https://bylampa.github.io/rating.js', 'Рейтинги КП и IMDb'],
+    ['interface', 'Погода (pl.bylampa)', 'http://pl.bylampa.online/weather.js', 'Виджет погоды'],
+
+    ['tools', 'CUB Sync', 'https://bylampa.github.io/cub_sync.js', 'Синхронизация CUB'],
+    ['tools', 'Перезагрузка приложения', 'https://bylampa.github.io/reload.js', 'Кнопка перезагрузки'],
+    ['tools', 'Sort Main Menu', 'https://bylampa.github.io/sort_main_menu.js', 'Сортировка главного меню'],
+    ['tools', 'Меню Выход', 'https://bylampa.github.io/backmenu.js', 'Выход через меню'],
+
+    ['media', 'DLNA (ByLampa)', 'https://bylampa.github.io/dlna.js', 'DLNA, версия ByLampa'],
+
+    ['important', 'TMDB Proxy (ByLampa)', 'https://bylampa.github.io/tmdb-proxy.js', 'TMDB Proxy, версия ByLampa']
   ];
 
-  var LIST = RAW.map(function (r) {
-    return { cat: r[0], name: r[1], url: r[2], desc: r[3] };
+  var LIST = [], seen = {};
+  RAW.forEach(function (r) {
+    if (seen[r[2]]) return; // убираем дубли по URL
+    seen[r[2]] = 1;
+    LIST.push({ cat: r[0], name: r[1], url: r[2], desc: r[3] });
   });
+  var BYNAME = {};
+  LIST.forEach(function (p) { BYNAME[p.name] = p; });
+
+  // Рекомендованные: небольшой набор без конфликтов друг с другом
+  var RECOMMENDED = [
+    'TMDB Proxy', 'Торренты (torr.to)', 'Онлайн МОД', 'Cinema', 'Jackett',
+    'Free TorrServer', 'Rating (IMDb/КП)', 'Продолжить просмотр', 'Hotkeys'
+  ];
+
+  // Правила совместимости. b = null: любые два плагина из a конфликтуют между собой.
+  // Иначе конфликтуют плагины из a с плагинами из b.
+  // Правила основаны на пересечении функций плагинов, в самой Lampa они не проверялись.
+  var CONFLICTS = [
+    { a: ['TMDB Proxy', 'TMDB Proxy (ByLampa)'], b: null, why: 'две версии TMDB Proxy' },
+    { a: ['Онлайн МОД', 'Онлайн МОД (ByLampa)'], b: null, why: 'одинаковый плагин, дубль' },
+    { a: ['Rating (IMDb/КП)', 'Рейтинг КП и IMDB (ByLampa)', 'Maxsm Ratings', 'Rating OMDB', 'Источник рейтинга (rate_on_main)'], b: null, why: 'рисуют рейтинг на одном месте карточки' },
+    { a: ['In Quality', 'Surs Quality', 'Quality (ByLampa)'], b: null, why: 'оба показывают качество на карточке' },
+    { a: ['Logo Instead Title', 'Лого вместо названия (ByLampa)'], b: null, why: 'оба заменяют название логотипом' },
+    { a: ['Interface Mod', 'New Interface', 'Interface Enhancement', 'Cardify', 'Nova Plus'], b: null, why: 'оба перерисовывают интерфейс или карточку' },
+    { a: ['Themes', 'Golden Theme'], b: null, why: 'оба меняют цветовую тему' },
+    { a: ['Seasons and Episodes', 'Лейбл сериала', 'Статус на старой карточке', 'Цветной статус сериалов'], b: null, why: 'оба показывают статус сериала' },
+    { a: ['Remove Trailers', 'No Trailers (tvigl)', 'Trailer Off'], b: null, why: 'дублируют друг друга' },
+    { a: ['Remove Trailers', 'No Trailers (tvigl)', 'Trailer Off'], b: ['Trailers iTunes', 'Rutube трейлеры', 'Трейлеры (ByLampa)', 'Трейлеры Rutube (rootu)'], why: 'один убирает трейлеры, другой добавляет' },
+    { a: ['Rutube трейлеры', 'Трейлеры Rutube (rootu)'], b: null, why: 'одинаковый плагин, дубль' },
+    { a: ['Remove Anime'], b: ['Anime', 'Shikimori'], why: 'один убирает аниме, другой добавляет' },
+    { a: ['Lampac фильтр источников', 'Source Filter (tvigl)'], b: null, why: 'оба фильтруют источники' },
+    { a: ['Exit', 'Меню Выход'], b: null, why: 'оба добавляют выход в меню' },
+    { a: ['Select Weapon', 'Not Mobile'], b: null, why: 'оба меняют тип управления' },
+    { a: ['My Bookmarks', 'Пользовательские закладки'], b: null, why: 'оба меняют закладки' },
+    { a: ['DLNA', 'DLNA (ByLampa)'], b: null, why: 'одинаковый плагин, дубль' },
+    { a: ['Tracks', 'Tracks (ByLampa)'], b: null, why: 'одинаковый плагин, дубль' },
+    { a: ['Torrent Manager', 'TorrServer Etor'], b: ['WebOS/Tizen Torrents'], why: 'дублируют настройки торрентов на ТВ' }
+  ];
 
   function plugins() {
     var l = Lampa.Storage.get('plugins', '[]');
@@ -163,51 +242,172 @@
   function isOn(url) {
     return plugins().some(function (p) { return p.url === url; });
   }
-  function install(item) {
+  function onByName(n) { return BYNAME[n] && isOn(BYNAME[n].url); }
+
+  function conflictsFor(item) {
+    var res = [];
+    CONFLICTS.forEach(function (r) {
+      var inA = r.a.indexOf(item.name) > -1;
+      var inB = r.b ? r.b.indexOf(item.name) > -1 : false;
+      var others = [];
+      if (!r.b && inA) others = r.a;
+      else if (inA) others = r.b;
+      else if (inB) others = r.a;
+      others.forEach(function (n) {
+        if (n !== item.name && onByName(n)) res.push({ name: n, why: r.why });
+      });
+    });
+    return res;
+  }
+
+  function allConflicts() {
+    var out = [], used = {};
+    CONFLICTS.forEach(function (r) {
+      var pairs = [];
+      if (!r.b) {
+        for (var i = 0; i < r.a.length; i++) for (var j = i + 1; j < r.a.length; j++) pairs.push([r.a[i], r.a[j]]);
+      } else {
+        r.a.forEach(function (x) { r.b.forEach(function (y) { pairs.push([x, y]); }); });
+      }
+      pairs.forEach(function (p) {
+        if (!onByName(p[0]) || !onByName(p[1])) return;
+        var key = [p[0], p[1]].sort().join('|');
+        if (used[key]) return;
+        used[key] = 1;
+        out.push({ a: p[0], b: p[1], why: r.why });
+      });
+    });
+    return out;
+  }
+
+  function install(item, silent) {
     var l = plugins();
     if (!isOn(item.url)) {
       l.push({ url: item.url, status: 1, name: item.name, author: 'store' });
       Lampa.Storage.set('plugins', l);
     }
     try { Lampa.Utils.putScriptAsync([item.url], function () {}); } catch (e) {}
-    Lampa.Noty.show('Установлено: ' + item.name + '. Перезапустите Lampa');
+    if (!silent) Lampa.Noty.show('Установлено: ' + item.name + '. Перезапустите Lampa');
   }
   function remove(item) {
     Lampa.Storage.set('plugins', plugins().filter(function (p) { return p.url !== item.url; }));
     Lampa.Noty.show('Удалено: ' + item.name + '. Перезапустите Lampa');
   }
 
+  function tryInstall(item, done) {
+    var c = conflictsFor(item);
+    if (!c.length) { install(item); done(); return; }
+    Lampa.Select.show({
+      title: 'Возможный конфликт',
+      items: [
+        { title: '⚠️ Конфликт с: ' + c.map(function (x) { return x.name; }).join(', '), subtitle: c[0].why, no: true },
+        { title: 'Всё равно установить', ok: true },
+        { title: 'Отмена', no: true }
+      ],
+      onBack: done,
+      onSelect: function (a) {
+        if (a.ok) install(item);
+        done();
+      }
+    });
+  }
+
   function back() {
     try { Lampa.Controller.toggle('content'); } catch (e) {}
   }
 
-  function openCat(cat) {
-    var items = LIST.filter(function (p) { return p.cat === cat; }).map(function (p) {
-      return { title: (isOn(p.url) ? '✅ ' : '➕ ') + p.name, subtitle: p.desc, plugin: p };
-    });
+  function itemRow(p) {
+    var warn = !isOn(p.url) && conflictsFor(p).length ? ' ⚠️' : '';
+    return { title: (isOn(p.url) ? '✅ ' : '➕ ') + p.name + warn, subtitle: p.desc, plugin: p };
+  }
+
+  function showList(title, list, reopen) {
     Lampa.Select.show({
-      title: CATS[cat],
+      title: title,
+      items: list.map(itemRow),
+      onBack: openMain,
+      onSelect: function (a) {
+        if (isOn(a.plugin.url)) { remove(a.plugin); reopen(); }
+        else tryInstall(a.plugin, reopen);
+      }
+    });
+  }
+
+  function openCat(cat) {
+    showList(CATS[cat], LIST.filter(function (p) { return p.cat === cat; }), function () { openCat(cat); });
+  }
+
+  function openRecommended() {
+    var list = RECOMMENDED.map(function (n) { return BYNAME[n]; }).filter(Boolean);
+    var items = [{ title: '⭐ Установить все рекомендованные', all: true, subtitle: 'Плагины с конфликтами будут пропущены' }]
+      .concat(list.map(itemRow));
+    Lampa.Select.show({
+      title: '⭐ Рекомендованные',
       items: items,
       onBack: openMain,
       onSelect: function (a) {
-        if (isOn(a.plugin.url)) remove(a.plugin); else install(a.plugin);
-        openCat(cat);
+        if (a.all) {
+          var added = 0, skipped = 0;
+          list.forEach(function (p) {
+            if (isOn(p.url)) return;
+            if (conflictsFor(p).length) { skipped++; return; }
+            install(p, true); added++;
+          });
+          Lampa.Noty.show('Установлено: ' + added + (skipped ? ', пропущено из-за конфликтов: ' + skipped : '') + '. Перезапустите Lampa');
+          openRecommended();
+        } else if (isOn(a.plugin.url)) { remove(a.plugin); openRecommended(); }
+        else tryInstall(a.plugin, openRecommended);
+      }
+    });
+  }
+
+  function openConflicts() {
+    var list = allConflicts();
+    if (!list.length) { Lampa.Noty.show('Конфликтов между установленными плагинами не найдено'); return openMain(); }
+    Lampa.Select.show({
+      title: '⚠️ Конфликты (' + list.length + ')',
+      items: list.map(function (c) { return { title: c.a + '  ⇄  ' + c.b, subtitle: c.why, pair: c }; }),
+      onBack: openMain,
+      onSelect: function (x) {
+        var c = x.pair;
+        Lampa.Select.show({
+          title: 'Что удалить?',
+          items: [
+            { title: 'Удалить ' + c.a, rm: c.a },
+            { title: 'Удалить ' + c.b, rm: c.b },
+            { title: 'Назад', rm: null }
+          ],
+          onBack: openConflicts,
+          onSelect: function (y) {
+            if (y.rm) remove(BYNAME[y.rm]);
+            openConflicts();
+          }
+        });
       }
     });
   }
 
   function openMain() {
-    var items = Object.keys(CATS).map(function (k) {
+    var cn = allConflicts().length;
+    var items = [
+      { title: '⭐ Рекомендованные', subtitle: 'Самые полезные плагины', rec: true },
+      { title: '⚠️ Проверка конфликтов', subtitle: cn ? 'Найдено конфликтов: ' + cn : 'Конфликтов не найдено', conf: true }
+    ];
+    Object.keys(CATS).forEach(function (k) {
       var all = LIST.filter(function (p) { return p.cat === k; });
-      if (!all.length) return null;
+      if (!all.length) return;
       var on = all.filter(function (p) { return isOn(p.url); }).length;
-      return { title: CATS[k], subtitle: 'Установлено ' + on + ' из ' + all.length, cat: k };
-    }).filter(Boolean);
+      items.push({ title: CATS[k], subtitle: 'Установлено ' + on + ' из ' + all.length, cat: k });
+    });
     Lampa.Select.show({
       title: 'Магазин плагинов (' + LIST.length + ')',
       items: items,
       onBack: back,
-      onSelect: function (a) { openCat(a.cat); }
+      onSelect: function (a) {
+        if (a.rec) openRecommended();
+        else if (a.conf) openConflicts();
+        else openCat(a.cat);
+      }
     });
   }
 
@@ -216,8 +416,10 @@
     try {
       fetch(EXTRA_JSON).then(function (r) { return r.json(); }).then(function (arr) {
         arr.forEach(function (p) {
-          if (p && p.url && p.name && CATS[p.cat] && !LIST.some(function (x) { return x.url === p.url; })) {
-            LIST.push({ cat: p.cat, name: p.name, url: p.url, desc: p.desc || '' });
+          if (p && p.url && p.name && CATS[p.cat] && !seen[p.url]) {
+            seen[p.url] = 1;
+            var e = { cat: p.cat, name: p.name, url: p.url, desc: p.desc || '' };
+            LIST.push(e); BYNAME[e.name] = e;
           }
         });
       }).catch(function () {});
