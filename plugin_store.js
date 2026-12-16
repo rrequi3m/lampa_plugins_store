@@ -316,48 +316,149 @@
     try { Lampa.Controller.toggle('content'); } catch (e) {}
   }
 
-  function itemRow(p) {
-    var warn = !isOn(p.url) && conflictsFor(p).length ? ' ⚠️' : '';
-    return { title: (isOn(p.url) ? '✅ ' : '➕ ') + p.name + warn, subtitle: p.desc, plugin: p };
+  // ---------- Интерфейс ----------
+  var NOTES = {
+    'Jackett': 'Нужен адрес вашего парсера (Jackett/Prowlarr) в настройках Lampa.',
+    'Free TorrServer': 'Публичные серверы нестабильны: могут пропадать и тормозить.',
+    'Torrent Manager': 'Нужен свой qBittorrent или Transmission.',
+    'Synology NAS': 'Нужен Synology NAS в вашей сети.',
+    'Synology DLNA': 'Нужен Synology NAS в вашей сети.',
+    'IPTV Custom (M3U)': 'Нужна ссылка на ваш m3u-плейлист.',
+    'TraktTV': 'Нужен аккаунт Trakt.',
+    'CUB Sync': 'Нужен аккаунт CUB.',
+    'Account Sync': 'Нужен аккаунт CUB.',
+    'TMDB Proxy': 'Помогает, если TMDB (постеры, описания) не грузится у провайдера.',
+    'TMDB Proxy (ByLampa)': 'Помогает, если TMDB не грузится. Не ставьте вместе с другим TMDB Proxy.',
+    'Яндекс Пульт': 'Нужно устройство с Яндекс Алисой.'
+  };
+  var PAYWALL = ["MODS's", 'Showy', 'Showy WTCH (free)', 'Онлайн BWA', 'Смотреть 4K', 'Smotret24', 'NMPRS', 'Stream 2'];
+  var hinted = false;
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
-  function showList(title, list, reopen) {
-    Lampa.Select.show({
-      title: title,
-      items: list.map(itemRow),
-      onBack: openMain,
-      onSelect: function (a) {
-        if (isOn(a.plugin.url)) { remove(a.plugin); reopen(); }
-        else tryInstall(a.plugin, reopen);
-      }
+  function partnersOf(item) {
+    var res = [];
+    CONFLICTS.forEach(function (r) {
+      var inA = r.a.indexOf(item.name) > -1;
+      var inB = r.b ? r.b.indexOf(item.name) > -1 : false;
+      var others = [];
+      if (!r.b && inA) others = r.a;
+      else if (inA) others = r.b;
+      else if (inB) others = r.a;
+      others.forEach(function (n) {
+        if (n !== item.name && res.indexOf(n) < 0) res.push(n);
+      });
+    });
+    return res;
+  }
+
+  function infoHtml(p) {
+    var on = isOn(p.url);
+    var rows = [
+      ['Статус', on ? '✅ Установлен' : '➕ Не установлен'],
+      ['Раздел', p.cat && CATS[p.cat] ? CATS[p.cat] : 'Не из каталога'],
+      ['Описание', p.desc || '—'],
+      ['Ссылка', p.url]
+    ];
+    if (NOTES[p.name]) rows.push(['Нужно', NOTES[p.name]]);
+    if (PAYWALL.indexOf(p.name) > -1) rows.push(['Внимание', '💰 Источник может требовать подписку или ограничивать доступ. Не проверено.']);
+    if (/^http:\/\//.test(p.url)) rows.push(['Внимание', '⚠️ Ссылка http: на некоторых устройствах может не загрузиться.']);
+    var pr = partnersOf(p);
+    if (pr.length) rows.push(['Не ставить вместе с', pr.join(', ')]);
+    var html = rows.map(function (r) {
+      return '<div style="margin-bottom:1em"><div style="opacity:.6;font-size:.85em">' + esc(r[0]) +
+        '</div><div style="word-break:break-word">' + esc(r[1]) + '</div></div>';
+    }).join('');
+    return $('<div>' + html + '</div>');
+  }
+
+  function showInfo(p, reopen) {
+    try { Lampa.Select.close(); } catch (e) {}
+    if (!Lampa.Modal) { Lampa.Noty.show(p.name + ': ' + (p.desc || '')); return; }
+    var close = function () { Lampa.Modal.close(); reopen(); };
+    Lampa.Modal.open({
+      title: p.name,
+      html: infoHtml(p),
+      size: 'medium',
+      buttons: [
+        {
+          name: isOn(p.url) ? 'Удалить' : 'Установить',
+          onSelect: function () {
+            Lampa.Modal.close();
+            if (isOn(p.url)) { remove(p); reopen(); } else tryInstall(p, reopen);
+          }
+        },
+        { name: 'Назад', onSelect: close }
+      ],
+      onBack: close
     });
   }
 
+  function itemRow(p) {
+    var warn = !isOn(p.url) && conflictsFor(p).length ? ' ⚠️' : '';
+    var paid = PAYWALL.indexOf(p.name) > -1 ? ' 💰' : '';
+    return { title: (isOn(p.url) ? '✅ ' : '➕ ') + p.name + paid + warn, subtitle: p.desc, plugin: p };
+  }
+
+  // Показ списка с долгим нажатием (удержание OK, долгий тап или правая кнопка мыши) = информация
+  function showSelect(title, items, reopen, onSelect) {
+    Lampa.Select.show({ title: title, items: items, onBack: openMain, onSelect: onSelect });
+    setTimeout(function () {
+      $('.selectbox-item').each(function (i) {
+        var it = items[i];
+        if (!it || !it.plugin) return;
+        $(this).on('hover:long contextmenu', function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          showInfo(it.plugin, reopen);
+        });
+      });
+    }, 200);
+    if (!hinted && items.some(function (x) { return x.plugin; })) {
+      hinted = true;
+      Lampa.Noty.show('Удерживайте OK на плагине, чтобы увидеть информацию');
+    }
+  }
+
   function openCat(cat) {
-    showList(CATS[cat], LIST.filter(function (p) { return p.cat === cat; }), function () { openCat(cat); });
+    var list = LIST.filter(function (p) { return p.cat === cat; });
+    var on = list.filter(function (p) { return isOn(p.url); }).length;
+    var again = function () { openCat(cat); };
+    showSelect(CATS[cat] + ' · ' + on + '/' + list.length, list.map(itemRow), again, function (a) {
+      if (isOn(a.plugin.url)) { remove(a.plugin); again(); }
+      else tryInstall(a.plugin, again);
+    });
   }
 
   function openRecommended() {
     var list = RECOMMENDED.map(function (n) { return BYNAME[n]; }).filter(Boolean);
     var items = [{ title: '⭐ Установить все рекомендованные', all: true, subtitle: 'Плагины с конфликтами будут пропущены' }]
       .concat(list.map(itemRow));
-    Lampa.Select.show({
-      title: '⭐ Рекомендованные',
-      items: items,
-      onBack: openMain,
-      onSelect: function (a) {
-        if (a.all) {
-          var added = 0, skipped = 0;
-          list.forEach(function (p) {
-            if (isOn(p.url)) return;
-            if (conflictsFor(p).length) { skipped++; return; }
-            install(p, true); added++;
-          });
-          Lampa.Noty.show('Установлено: ' + added + (skipped ? ', пропущено из-за конфликтов: ' + skipped : '') + '. Перезапустите Lampa');
-          openRecommended();
-        } else if (isOn(a.plugin.url)) { remove(a.plugin); openRecommended(); }
-        else tryInstall(a.plugin, openRecommended);
-      }
+    showSelect('⭐ Рекомендованные', items, openRecommended, function (a) {
+      if (a.all) {
+        var added = 0, skipped = 0;
+        list.forEach(function (p) {
+          if (isOn(p.url)) return;
+          if (conflictsFor(p).length) { skipped++; return; }
+          install(p, true); added++;
+        });
+        Lampa.Noty.show('Установлено: ' + added + (skipped ? ', пропущено из-за конфликтов: ' + skipped : '') + '. Перезапустите Lampa');
+        openRecommended();
+      } else if (isOn(a.plugin.url)) { remove(a.plugin); openRecommended(); }
+      else tryInstall(a.plugin, openRecommended);
+    });
+  }
+
+  function openInstalled() {
+    var list = plugins().map(function (s) {
+      var known = null;
+      LIST.forEach(function (p) { if (p.url === s.url) known = p; });
+      return known || { name: s.name || s.url, url: s.url, desc: 'Установлен вне магазина', cat: null };
+    });
+    if (!list.length) { Lampa.Noty.show('Установленных плагинов пока нет'); return openMain(); }
+    showSelect('📦 Установленные · ' + list.length, list.map(itemRow), openInstalled, function (a) {
+      showInfo(a.plugin, openInstalled);
     });
   }
 
@@ -389,8 +490,10 @@
 
   function openMain() {
     var cn = allConflicts().length;
+    var total = plugins().length;
     var items = [
-      { title: '⭐ Рекомендованные', subtitle: 'Самые полезные плагины', rec: true },
+      { title: '⭐ Рекомендованные', subtitle: 'Самые полезные плагины, начните отсюда', rec: true },
+      { title: '📦 Установленные', subtitle: total ? 'Всего: ' + total + ' · нажмите, чтобы посмотреть или удалить' : 'Пока ничего не установлено', inst: true },
       { title: '⚠️ Проверка конфликтов', subtitle: cn ? 'Найдено конфликтов: ' + cn : 'Конфликтов не найдено', conf: true }
     ];
     Object.keys(CATS).forEach(function (k) {
@@ -400,11 +503,12 @@
       items.push({ title: CATS[k], subtitle: 'Установлено ' + on + ' из ' + all.length, cat: k });
     });
     Lampa.Select.show({
-      title: 'Магазин плагинов (' + LIST.length + ')',
+      title: 'Магазин плагинов · ' + LIST.length,
       items: items,
       onBack: back,
       onSelect: function (a) {
         if (a.rec) openRecommended();
+        else if (a.inst) openInstalled();
         else if (a.conf) openConflicts();
         else openCat(a.cat);
       }
