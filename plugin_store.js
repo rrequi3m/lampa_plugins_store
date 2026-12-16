@@ -239,9 +239,40 @@
     var l = Lampa.Storage.get('plugins', '[]');
     return Array.isArray(l) ? l : [];
   }
-  function isOn(url) {
-    return plugins().some(function (p) { return p.url === url; });
+  function norm(u) {
+    return String(u || '').toLowerCase().replace(/^https?:\/\//, '').replace(/[?#].*$/, '').replace(/\/$/, '');
   }
+  // Плагины, синхронизированные из аккаунта CUB (ключи хранилища зависят от версии Lampa)
+  function cubList() {
+    var out = [];
+    function take(l) {
+      if (!Array.isArray(l)) return;
+      l.forEach(function (p) {
+        var u = typeof p === 'string' ? p : (p && p.url);
+        if (u) out.push({ url: u, name: p && p.name });
+      });
+    }
+    ['account_plugins', 'cub_plugins', 'plugins_cub'].forEach(function (k) {
+      try { take(Lampa.Storage.get(k, '[]')); } catch (e) {}
+    });
+    try { if (Lampa.Account && Array.isArray(Lampa.Account.plugins)) take(Lampa.Account.plugins); } catch (e) {}
+    return out;
+  }
+  // Реально загруженные в приложение скрипты (ловит и плагины из CUB, и встроенные)
+  function loadedList() {
+    try {
+      return [].slice.call(document.scripts).map(function (x) { return x.src; }).filter(Boolean);
+    } catch (e) { return []; }
+  }
+  // 'local' (память Lampa) | 'cub' (аккаунт CUB) | 'loaded' (загружен, источник неизвестен) | null
+  function sourceOf(url) {
+    var n = norm(url);
+    if (plugins().some(function (p) { return norm(p.url) === n; })) return 'local';
+    if (cubList().some(function (p) { return norm(p.url) === n; })) return 'cub';
+    if (loadedList().some(function (u) { return norm(u) === n; })) return 'loaded';
+    return null;
+  }
+  function isOn(url) { return !!sourceOf(url); }
   function onByName(n) { return BYNAME[n] && isOn(BYNAME[n].url); }
 
   function conflictsFor(item) {
@@ -282,6 +313,10 @@
 
   function install(item, silent) {
     var l = plugins();
+    if (sourceOf(item.url)) {
+      if (!silent) Lampa.Noty.show(item.name + ' уже установлен');
+      return;
+    }
     if (!isOn(item.url)) {
       l.push({ url: item.url, status: 1, name: item.name, author: 'store' });
       Lampa.Storage.set('plugins', l);
@@ -290,6 +325,13 @@
     if (!silent) Lampa.Noty.show('Установлено: ' + item.name + '. Перезапустите Lampa');
   }
   function remove(item) {
+    var src = sourceOf(item.url);
+    if (src && src !== 'local') {
+      Lampa.Noty.show(src === 'cub'
+        ? item.name + ' установлен через CUB: удалите его в аккаунте CUB'
+        : item.name + ' загружен не из магазина: удалить можно в Настройки → Расширения');
+      return;
+    }
     Lampa.Storage.set('plugins', plugins().filter(function (p) { return p.url !== item.url; }));
     Lampa.Noty.show('Удалено: ' + item.name + '. Перезапустите Lampa');
   }
@@ -357,7 +399,7 @@
   function infoHtml(p) {
     var on = isOn(p.url);
     var rows = [
-      ['Статус', on ? '✅ Установлен' : '➕ Не установлен'],
+      ['Статус', ({ local: '✅ Установлен (память Lampa)', cub: '☁️ Установлен через CUB', loaded: '▶️ Загружен в приложении (источник неизвестен)' })[sourceOf(p.url)] || '➕ Не установлен'],
       ['Раздел', p.cat && CATS[p.cat] ? CATS[p.cat] : 'Не из каталога'],
       ['Описание', p.desc || '—'],
       ['Ссылка', p.url]
@@ -384,7 +426,7 @@
       size: 'medium',
       buttons: [
         {
-          name: isOn(p.url) ? 'Удалить' : 'Установить',
+          name: !isOn(p.url) ? 'Установить' : (sourceOf(p.url) === 'local' ? 'Удалить' : (sourceOf(p.url) === 'cub' ? 'Удаляется в CUB' : 'Установлен не из магазина')),
           onSelect: function () {
             Lampa.Modal.close();
             if (isOn(p.url)) { remove(p); reopen(); } else tryInstall(p, reopen);
@@ -399,7 +441,8 @@
   function itemRow(p) {
     var warn = !isOn(p.url) && conflictsFor(p).length ? ' ⚠️' : '';
     var paid = PAYWALL.indexOf(p.name) > -1 ? ' 💰' : '';
-    return { title: (isOn(p.url) ? '✅ ' : '➕ ') + p.name + paid + warn, subtitle: p.desc, plugin: p };
+    var ic = { local: '✅ ', cub: '☁️ ', loaded: '▶️ ' }[sourceOf(p.url)] || '➕ ';
+    return { title: ic + p.name + paid + warn, subtitle: p.desc, plugin: p };
   }
 
   // Показ списка с долгим нажатием (удержание OK, долгий тап или правая кнопка мыши) = информация
@@ -451,9 +494,14 @@
   }
 
   function openInstalled() {
-    var list = plugins().map(function (s) {
+    var seenU = {};
+    var list = plugins().concat(cubList()).filter(function (s) {
+      var k = norm(s.url);
+      if (seenU[k]) return false;
+      seenU[k] = 1; return true;
+    }).map(function (s) {
       var known = null;
-      LIST.forEach(function (p) { if (p.url === s.url) known = p; });
+      LIST.forEach(function (p) { if (norm(p.url) === norm(s.url)) known = p; });
       return known || { name: s.name || s.url, url: s.url, desc: 'Установлен вне магазина', cat: null };
     });
     if (!list.length) { Lampa.Noty.show('Установленных плагинов пока нет'); return openMain(); }
@@ -491,9 +539,10 @@
   function openMain() {
     var cn = allConflicts().length;
     var total = plugins().length;
+    var cubN = cubList().length;
     var items = [
       { title: '⭐ Рекомендованные', subtitle: 'Самые полезные плагины, начните отсюда', rec: true },
-      { title: '📦 Установленные', subtitle: total ? 'Всего: ' + total + ' · нажмите, чтобы посмотреть или удалить' : 'Пока ничего не установлено', inst: true },
+      { title: '📦 Установленные', subtitle: (total || cubN) ? 'Память: ' + total + (cubN ? ' · CUB: ' + cubN : '') + ' · ✅ память ☁️ CUB ▶️ загружен' : 'Пока ничего не установлено', inst: true },
       { title: '⚠️ Проверка конфликтов', subtitle: cn ? 'Найдено конфликтов: ' + cn : 'Конфликтов не найдено', conf: true }
     ];
     Object.keys(CATS).forEach(function (k) {
