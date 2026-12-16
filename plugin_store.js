@@ -29,7 +29,7 @@
   // [категория, название, url, описание]
   var RAW = [
     ['important', 'TMDB Proxy', 'https://plugin.rootu.top/tmdb.js', 'Постеры и метаданные через прокси'],
-    ['important', 'Торренты (torr.to)', 'http://torr.to', 'Открывает скрытые разделы торрентов'],
+    ['important', 'Торренты (torr.to)', 'http://torr.to', 'Делает видимыми настройки TorrServer'],
 
     ['online', 'Cinema', 'https://bylampa.github.io/cinema.js', 'Онлайн-просмотр от bylampa'],
     ['online', "MODS's", 'http://lampa.stream/modss', 'Балансеры и источники'],
@@ -206,7 +206,7 @@
 
   // Рекомендованные: небольшой набор без конфликтов друг с другом
   var RECOMMENDED = [
-    'TMDB Proxy', 'Онлайн МОД', 'Cinema', 'Jackett',
+    'TMDB Proxy', 'Торренты (torr.to)', 'Онлайн МОД', 'Cinema', 'Jackett',
     'Free TorrServer', 'Rating (IMDb/КП)', 'Продолжить просмотр', 'Hotkeys'
   ];
 
@@ -360,6 +360,7 @@
 
   // ---------- Интерфейс ----------
   var NOTES = {
+    'Торренты (torr.to)': 'Для работы TorrServer нужен личный адрес вида torr.to/ваш_ключ из бота. Без него возможна ошибка доступа.',
     'Jackett': 'Нужен адрес вашего парсера (Jackett/Prowlarr) в настройках Lampa.',
     'Free TorrServer': 'Публичные серверы нестабильны: могут пропадать и тормозить.',
     'Torrent Manager': 'Нужен свой qBittorrent или Transmission.',
