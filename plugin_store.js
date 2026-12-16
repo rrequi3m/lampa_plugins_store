@@ -206,7 +206,7 @@
 
   // Рекомендованные: небольшой набор без конфликтов друг с другом
   var RECOMMENDED = [
-    'TMDB Proxy', 'Торренты (torr.to)', 'Онлайн МОД', 'Cinema', 'Jackett',
+    'TMDB Proxy', 'Онлайн МОД', 'Cinema', 'Jackett',
     'Free TorrServer', 'Rating (IMDb/КП)', 'Продолжить просмотр', 'Hotkeys'
   ];
 
