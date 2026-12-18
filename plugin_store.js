@@ -165,6 +165,7 @@
     ['torrent', 'Tracks (ByLampa)', 'https://bylampa.github.io/tracks.js', 'Названия дорожек, версия ByLampa'],
     ['torrent', 'Remove TS', 'https://bylampa.github.io/remove_ts.js', 'Убрать элементы TS'],
 
+    ['interface', 'Новый год: тема и снег', 'https://rrequi3m.github.io/lampa_plugins_store/new_year_theme.js', 'Новогодняя тема, гирлянда и настраиваемый снег'],
     ['interface', 'Nova Plus', 'https://bylampa.github.io/nova_plus.js', 'Nova Plus от ByLampa'],
     ['interface', 'Picker', 'https://mragasferon.github.io/lampa-picker/picker.js', 'Picker (выбор контента)'],
     ['interface', 'Лейбл сериала', 'https://bylampa.github.io/lable_serial.js', 'Метка на карточке сериала'],
