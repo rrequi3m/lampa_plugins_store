@@ -1,0 +1,331 @@
+/*
+ * Новогодняя / зимняя тема для Lampa + настраиваемый снегопад
+ * Настройки: Настройки -> Новый год
+ * Установка: Настройки -> Расширения -> Добавить плагин -> URL этого файла
+ */
+(function () {
+  'use strict';
+  if (window.ny_theme_ready) return;
+  window.ny_theme_ready = true;
+
+  // ---------- Значения по умолчанию ----------
+  var DEF = {
+    ny_auto: true,        // включаться только в сезон (1 декабря - 20 января)
+    ny_theme: 'newyear',  // newyear | winter | off
+    ny_garland: true,     // гирлянда сверху
+    ny_snow: true,        // снегопад
+    ny_count: '60',       // количество снежинок
+    ny_speed: '1',        // скорость
+    ny_dir: 'down',       // направление
+    ny_size: 'mixed',     // размер
+    ny_style: 'flake',    // flake | dot | mix
+    ny_sway: true,        // покачивание из стороны в сторону
+    ny_pause: true,       // пауза снега при просмотре видео
+    ny_fps: '30'          // ограничение кадров
+  };
+
+  function get(k) {
+    var v;
+    try { v = Lampa.Storage.get(k, String(DEF[k])); } catch (e) { v = DEF[k]; }
+    return v;
+  }
+  function bool(k) { var v = get(k); return v === true || v === 'true'; }
+  function num(k) { var n = parseFloat(get(k)); return isNaN(n) ? parseFloat(DEF[k]) : n; }
+
+  function inSeason() {
+    var d = new Date(), m = d.getMonth(), day = d.getDate();
+    return m === 11 || (m === 0 && day <= 20);
+  }
+  function daysToNY() {
+    var now = new Date();
+    var ny = new Date(now.getFullYear() + 1, 0, 1);
+    return Math.ceil((ny - now) / 86400000);
+  }
+  function active() { return !bool('ny_auto') || inSeason(); }
+
+  // ---------- Тема интерфейса (CSS) ----------
+  var PALETTES = {
+    newyear: { a: '#c8102e', b: '#0b7a3e', g: '#f4c542', t1: 'rgba(200,16,46,.22)', t2: 'rgba(11,122,62,.20)' },
+    winter: { a: '#2f8fff', b: '#6fcbff', g: '#d8efff', t1: 'rgba(80,150,255,.22)', t2: 'rgba(200,235,255,.10)' }
+  };
+
+  function themeCss(p) {
+    var focusSel = '.menu__item.focus,.settings-folder.focus,.settings-param.focus,.selectbox-item.focus,' +
+      '.full-start__button.focus,.full-start-new__button.focus,.simple-button.focus,.head__action.focus,' +
+      '.navigation-tabs__button.focus,.settings-param-title.focus,.torrent-item.focus,.online.focus';
+    return [
+      'body::before{content:"";position:fixed;top:0;left:0;right:0;bottom:0;pointer-events:none;z-index:999;',
+      'background:radial-gradient(ellipse at 0% 0%,' + p.t1 + ',transparent 55%),',
+      'radial-gradient(ellipse at 100% 100%,' + p.t2 + ',transparent 55%);}',
+      focusSel + '{background:linear-gradient(90deg,' + p.a + ',' + p.b + ') !important;color:#fff !important;',
+      'box-shadow:0 0 1.2em ' + p.t1 + ' !important;}',
+      '.card.focus .card__view::after,.card-more.focus .card-more__box::after,.extensions__item.focus::after{',
+      'border-color:' + p.g + ' !important;}',
+      '.head__time,.head__title{color:' + p.g + ' !important;}',
+      '.ny-garland{position:fixed;top:0;left:0;right:0;height:26px;z-index:1001;pointer-events:none;}',
+      '.ny-garland svg{position:absolute;top:0;left:0;width:100%;height:14px;}',
+      '.ny-bulb{position:absolute;top:3px;width:8px;height:12px;margin-left:-4px;',
+      'border-radius:50% 50% 50% 50%/60% 60% 40% 40%;opacity:.95;}',
+      '.ny-bulb.c0{background:#ff3b3b;box-shadow:0 0 8px 2px rgba(255,59,59,.7);}',
+      '.ny-bulb.c1{background:#ffd23b;box-shadow:0 0 8px 2px rgba(255,210,59,.7);}',
+      '.ny-bulb.c2{background:#3bd16f;box-shadow:0 0 8px 2px rgba(59,209,111,.7);}',
+      '.ny-bulb.c3{background:#3b9bff;box-shadow:0 0 8px 2px rgba(59,155,255,.7);}',
+      '.ny-garland.blink .ny-bulb{animation:ny-blink 1.6s ease-in-out infinite alternate;}',
+      '.ny-garland.blink .ny-bulb.d1{animation-delay:.5s;}',
+      '.ny-garland.blink .ny-bulb.d2{animation-delay:1s;}',
+      '@keyframes ny-blink{from{opacity:.35;}to{opacity:1;}}'
+    ].join('');
+  }
+
+  var styleEl = null, garlandEl = null;
+
+  function buildGarland(withBlink) {
+    var n = Math.max(10, Math.min(30, Math.round(window.innerWidth / 70)));
+    var w = 100 / n, d = 'M0 0';
+    for (var i = 0; i < n; i++) d += ' Q' + ((i + 0.5) * w) + ' 7 ' + ((i + 1) * w) + ' 0';
+    var html = '<svg viewBox="0 0 100 14" preserveAspectRatio="none"><path d="' + d +
+      '" fill="none" stroke="#1d1d1d" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>';
+    for (var j = 0; j < n; j++) {
+      html += '<span class="ny-bulb c' + (j % 4) + ' d' + (j % 3) + '" style="left:' + ((j + 0.5) * w) + '%"></span>';
+    }
+    var el = document.createElement('div');
+    el.className = 'ny-garland' + (withBlink ? ' blink' : '');
+    el.innerHTML = html;
+    return el;
+  }
+
+  function applyTheme() {
+    var theme = active() ? String(get('ny_theme')) : 'off';
+    if (styleEl) { styleEl.parentNode && styleEl.parentNode.removeChild(styleEl); styleEl = null; }
+    if (garlandEl) { garlandEl.parentNode && garlandEl.parentNode.removeChild(garlandEl); garlandEl = null; }
+    if (theme === 'off' || !PALETTES[theme]) return;
+
+    styleEl = document.createElement('style');
+    styleEl.id = 'ny-theme-style';
+    styleEl.textContent = themeCss(PALETTES[theme]);
+    document.head.appendChild(styleEl);
+
+    if (bool('ny_garland')) {
+      // при "экономном" режиме (20 кадров) мигание отключаем: меньше нагрузка на слабые ТВ
+      garlandEl = buildGarland(num('ny_fps') > 20);
+      document.body.appendChild(garlandEl);
+    }
+  }
+
+  // ---------- Снегопад ----------
+  var canvas = null, ctx = null, raf = 0, flakes = [], W = 0, H = 0;
+  var last = 0, lastCheck = 0, paused = false, cleared = false;
+  var sprites = { flake: [], dot: [] };
+
+  var DIRS = {
+    down: [0, 1], down_left: [-0.6, 1], down_right: [0.6, 1],
+    left: [-1, 0.15], right: [1, 0.15], up: [0, -1]
+  };
+  // базовые размеры спрайтов (дальний, средний, ближний слой), px
+  var BASE = { flake: [7, 11, 17], dot: [3, 5, 8] };
+  var SCALE = { small: 0.7, medium: 1, large: 1.5, mixed: 1 };
+
+  function makeFlake(px) {
+    var c = document.createElement('canvas');
+    var s = Math.ceil(px) + 6;
+    c.width = c.height = s;
+    var g = c.getContext('2d'), m = s / 2, r = px / 2;
+    g.translate(m, m);
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(255,255,255,0.95)';
+    g.lineWidth = Math.max(1, px / 9);
+    g.shadowColor = 'rgba(170,215,255,0.9)';
+    g.shadowBlur = 3;
+    for (var i = 0; i < 6; i++) {
+      g.save();
+      g.rotate(i * Math.PI / 3);
+      g.beginPath();
+      g.moveTo(0, 0); g.lineTo(0, -r);
+      g.moveTo(0, -r * 0.55); g.lineTo(r * 0.3, -r * 0.8);
+      g.moveTo(0, -r * 0.55); g.lineTo(-r * 0.3, -r * 0.8);
+      g.stroke();
+      g.restore();
+    }
+    return c;
+  }
+  function makeDot(px) {
+    var c = document.createElement('canvas');
+    var s = Math.ceil(px) + 4;
+    c.width = c.height = s;
+    var g = c.getContext('2d'), m = s / 2;
+    var gr = g.createRadialGradient(m, m, 0, m, m, px / 2 + 1);
+    gr.addColorStop(0, 'rgba(255,255,255,0.95)');
+    gr.addColorStop(0.6, 'rgba(235,245,255,0.75)');
+    gr.addColorStop(1, 'rgba(235,245,255,0)');
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(m, m, px / 2 + 1, 0, Math.PI * 2); g.fill();
+    return c;
+  }
+
+  function buildSprites() {
+    var k = SCALE[get('ny_size')] || 1;
+    sprites.flake = BASE.flake.map(function (b) { return makeFlake(b * k); });
+    sprites.dot = BASE.dot.map(function (b) { return makeDot(b * k); });
+  }
+
+  function newFlake(randomPos) {
+    var layer = Math.random() < 0.5 ? 0 : (Math.random() < 0.6 ? 1 : 2);
+    var style = String(get('ny_style'));
+    var type = style === 'mix' ? (Math.random() < 0.5 ? 'flake' : 'dot') : style;
+    if (!sprites[type]) type = 'flake';
+    var size = String(get('ny_size'));
+    if (size !== 'mixed') layer = 1;
+    return {
+      x: randomPos ? Math.random() * W : Math.random() * W,
+      y: randomPos ? Math.random() * H : -20,
+      layer: layer,
+      type: type,
+      v: 22 + layer * 16 + Math.random() * 12,       // базовая скорость, px/с
+      ph: Math.random() * 6.28,
+      sw: 0.6 + Math.random() * 1.2,
+      sa: 8 + Math.random() * 14
+    };
+  }
+
+  function resize() {
+    if (!canvas) return;
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W; canvas.height = H;
+  }
+
+  function adjustCount() {
+    var n = Math.round(num('ny_count'));
+    while (flakes.length < n) flakes.push(newFlake(true));
+    if (flakes.length > n) flakes.length = n;
+  }
+
+  function playerOpen() {
+    try { return !!(Lampa.Player && Lampa.Player.opened && Lampa.Player.opened()); } catch (e) { return false; }
+  }
+
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    var minDelta = 1000 / Math.max(10, num('ny_fps'));
+    if (t - last < minDelta) return;
+    var dt = Math.min((t - last) / 1000, 0.1);
+    last = t;
+
+    if (t - lastCheck > 500) {
+      lastCheck = t;
+      paused = document.hidden || (bool('ny_pause') && playerOpen());
+    }
+    if (paused) {
+      if (!cleared) { ctx.clearRect(0, 0, W, H); cleared = true; }
+      return;
+    }
+    cleared = false;
+    ctx.clearRect(0, 0, W, H);
+
+    var dir = DIRS[get('ny_dir')] || DIRS.down;
+    var sp = num('ny_speed');
+    var sway = bool('ny_sway');
+    var ts = t / 1000, m = 20;
+
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i], v = f.v * sp;
+      f.x += (dir[0] * v + (sway ? Math.sin(f.ph + ts * f.sw) * f.sa : 0)) * dt;
+      f.y += dir[1] * v * dt;
+      if (f.y > H + m) { f.y = -m; f.x = Math.random() * W; }
+      else if (f.y < -m) { f.y = H + m; f.x = Math.random() * W; }
+      if (f.x < -m) { f.x = W + m; if (!dir[1] || Math.abs(dir[0]) > 0.9) f.y = Math.random() * H; }
+      else if (f.x > W + m) { f.x = -m; if (!dir[1] || Math.abs(dir[0]) > 0.9) f.y = Math.random() * H; }
+      var spr = (sprites[f.type] || sprites.flake)[f.layer];
+      ctx.drawImage(spr, f.x - spr.width / 2, f.y - spr.height / 2);
+    }
+  }
+
+  function startSnow() {
+    if (!canvas) {
+      canvas = document.createElement('canvas');
+      canvas.id = 'ny-snow';
+      canvas.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1000;';
+      document.body.appendChild(canvas);
+      ctx = canvas.getContext('2d');
+      resize();
+    }
+    buildSprites();
+    flakes = [];
+    adjustCount();
+    if (!raf) raf = requestAnimationFrame(frame);
+  }
+
+  function stopSnow() {
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas);
+    canvas = ctx = null; flakes = [];
+  }
+
+  function applySnow() {
+    if (active() && bool('ny_snow')) startSnow(); else stopSnow();
+  }
+
+  function applyAll() { applyTheme(); applySnow(); }
+
+  // ---------- Настройки ----------
+  var ICON = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">' +
+    '<path d="M12 2v20M4.2 7l15.6 10M4.2 17L19.8 7"/><path d="M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5"/></svg>';
+
+  function addSettings() {
+    if (!Lampa.SettingsApi) return;
+    Lampa.SettingsApi.addComponent({ component: 'newyear', name: 'Новый год', icon: ICON });
+
+    function p(name, type, values, title, descr) {
+      var param = { name: name, type: type, default: DEF[name] };
+      if (values) param.values = values;
+      Lampa.SettingsApi.addParam({
+        component: 'newyear',
+        param: param,
+        field: { name: title, description: descr || '' },
+        onChange: function () { applyAll(); }
+      });
+    }
+    function head(title) {
+      Lampa.SettingsApi.addParam({ component: 'newyear', param: { type: 'title' }, field: { name: title } });
+    }
+
+    head('До Нового года осталось дней: ' + daysToNY());
+    p('ny_auto', 'trigger', null, 'Только в сезон', 'Включать эффекты с 1 декабря по 20 января');
+    head('Интерфейс');
+    p('ny_theme', 'select', { newyear: 'Новый год', winter: 'Зима', off: 'Выключено' }, 'Стиль интерфейса', 'Цвета меню, кнопок и рамок');
+    p('ny_garland', 'trigger', null, 'Гирлянда', 'Огоньки сверху экрана');
+    head('Снегопад');
+    p('ny_snow', 'trigger', null, 'Снег', 'Падающие снежинки');
+    p('ny_count', 'select', { '25': 'Мало (25)', '60': 'Средне (60)', '100': 'Много (100)', '160': 'Метель (160)' }, 'Количество снежинок');
+    p('ny_speed', 'select', { '0.5': 'Медленно', '1': 'Нормально', '1.6': 'Быстро', '2.5': 'Очень быстро' }, 'Скорость');
+    p('ny_dir', 'select', {
+      down: 'Вниз', down_left: 'Вниз и влево', down_right: 'Вниз и вправо',
+      left: 'Влево', right: 'Вправо', up: 'Вверх'
+    }, 'Направление', 'В какую сторону летит снег');
+    p('ny_size', 'select', { small: 'Маленькие', medium: 'Средние', large: 'Большие', mixed: 'Разные' }, 'Размер');
+    p('ny_style', 'select', { flake: 'Снежинки', dot: 'Точки', mix: 'Микс' }, 'Вид');
+    p('ny_sway', 'trigger', null, 'Покачивание', 'Снег слегка колышется из стороны в сторону');
+    head('Производительность');
+    p('ny_fps', 'select', { '20': 'Экономный (20 кадров)', '30': 'Обычный (30 кадров)', '60': 'Плавный (60 кадров)' }, 'Частота кадров', 'Для слабых ТВ выберите «Экономный»');
+    p('ny_pause', 'trigger', null, 'Пауза при видео', 'Останавливать снег во время просмотра, чтобы не нагружать устройство');
+  }
+
+  // ---------- Запуск ----------
+  var rt = 0;
+  window.addEventListener('resize', function () {
+    clearTimeout(rt);
+    rt = setTimeout(function () { resize(); applyTheme(); }, 250);
+  });
+
+  function start() {
+    addSettings();
+    applyAll();
+    try {
+      Lampa.Storage.listener.follow('change', function (e) {
+        if (e && e.name && String(e.name).indexOf('ny_') === 0) setTimeout(applyAll, 50);
+      });
+    } catch (e) {}
+  }
+
+  if (window.appready) start();
+  else Lampa.Listener.follow('app', function (e) { if (e.type === 'ready') start(); });
+})();
