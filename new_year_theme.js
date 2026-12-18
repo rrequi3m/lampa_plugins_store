@@ -214,7 +214,7 @@
 
     if (t - lastCheck > 500) {
       lastCheck = t;
-      paused = document.hidden || (bool('ny_pause') && playerOpen());
+      paused = document.hidden || playing;
       if (canvas && !canvas.parentNode) placeCanvas();
     }
     if (paused) {
@@ -265,6 +265,7 @@
       ctx = canvas.getContext('2d');
       placeCanvas();
       resize();
+      if (!playing) fadeSnow(true); // первое появление тоже плавное
     } else {
       placeCanvas(); // слой мог измениться в настройках
     }
@@ -288,10 +289,11 @@
 
   // ---------- Заморозка экрана ----------
   var frostEl = null, frostKey = '', baseStyle = null;
+  // w: ширина зоны льда (доля от меньшей стороны), n: кристаллы, c: трещины, b: зерно инея, a: плотность
   var FROST = {
-    light: { w: 0.09, n: 38, a: 0.30 },
-    medium: { w: 0.15, n: 70, a: 0.42 },
-    strong: { w: 0.23, n: 110, a: 0.55 }
+    light: { w: 0.065, n: 26, c: 4, b: 1400, a: 0.30 },
+    medium: { w: 0.10, n: 46, c: 7, b: 2200, a: 0.42 },
+    strong: { w: 0.15, n: 70, c: 11, b: 3200, a: 0.55 }
   };
 
   function rng(seed) {
@@ -303,53 +305,107 @@
     };
   }
 
+  // Реалистичный лёд: матовый налёт с неровным краем, папоротниковые кристаллы с блеском,
+  // трещины с тенью и бликом, искры на гранях. Рисуется один раз.
   function drawFrost(c, w, h, cfg) {
-    var g = c.getContext('2d'), r = rng(2026), d = Math.min(w, h) * cfg.w * 1.6;
+    var g = c.getContext('2d'), r = rng(2026), d = Math.min(w, h) * cfg.w * 1.6, i;
     g.clearRect(0, 0, w, h);
-    g.fillStyle = 'rgba(160,210,255,0.05)';
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.fillStyle = 'rgba(160,210,255,0.04)';
     g.fillRect(0, 0, w, h);
 
+    // 1. Основа: тонкий матовый градиент у самого края
     function edge(x0, y0, x1, y1) {
       var gr = g.createLinearGradient(x0, y0, x1, y1);
-      gr.addColorStop(0, 'rgba(215,238,255,' + cfg.a + ')');
-      gr.addColorStop(0.5, 'rgba(190,225,255,' + (cfg.a * 0.35) + ')');
+      gr.addColorStop(0, 'rgba(215,238,255,' + (cfg.a * 0.55) + ')');
       gr.addColorStop(1, 'rgba(190,225,255,0)');
       g.fillStyle = gr;
     }
-    edge(0, 0, 0, d); g.fillRect(0, 0, w, d);
-    edge(0, h, 0, h - d); g.fillRect(0, h - d, w, d);
-    edge(0, 0, d, 0); g.fillRect(0, 0, d, h);
-    edge(w, 0, w - d, 0); g.fillRect(w - d, 0, d, h);
+    var bd = d * 0.7;
+    edge(0, 0, 0, bd); g.fillRect(0, 0, w, bd);
+    edge(0, h, 0, h - bd); g.fillRect(0, h - bd, w, bd);
+    edge(0, 0, bd, 0); g.fillRect(0, 0, bd, h);
+    edge(w, 0, w - bd, 0); g.fillRect(w - bd, 0, bd, h);
 
-    g.lineCap = 'round';
-    function branch(x, y, a, len, depth) {
-      if (len < 4 || depth > 3) return;
+    // 2. Неровный налёт: густо у края, редеет к центру
+    for (i = 0; i < cfg.b; i++) {
+      var side = Math.floor(r() * 4), depth = d * Math.pow(r(), 2.2), k = 1 - depth / d;
+      var px, py;
+      if (side === 0) { px = r() * w; py = depth; }
+      else if (side === 1) { px = r() * w; py = h - depth; }
+      else if (side === 2) { px = depth; py = r() * h; }
+      else { px = w - depth; py = r() * h; }
+      g.fillStyle = 'rgba(228,244,255,' + (cfg.a * k * (0.2 + r() * 0.5)) + ')';
+      g.beginPath(); g.arc(px, py, 1.2 + r() * (5 + 9 * k), 0, Math.PI * 2); g.fill();
+    }
+
+    // 3. Кристаллы-папоротники (шестилучевая симметрия, 60 градусов), свечение + яркая жилка
+    function seg(x1, y1, x2, y2, wd, al) {
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2);
+      g.strokeStyle = 'rgba(180,220,255,' + (al * 0.25) + ')'; g.lineWidth = wd * 3; g.stroke();
+      g.strokeStyle = 'rgba(242,251,255,' + al + ')'; g.lineWidth = wd; g.stroke();
+    }
+    function fern(x, y, a, len, depth) {
+      if (len < 5) return;
       var x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
-      g.strokeStyle = 'rgba(235,248,255,' + Math.min(0.85, (0.25 + 0.1 * (3 - depth)) * (cfg.a / 0.42)) + ')';
-      g.lineWidth = Math.max(0.6, (4 - depth) * 0.7);
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
-      var k = 1 + Math.floor(r() * 2);
-      for (var i = 0; i < k; i++) {
-        var t = 0.4 + r() * 0.35;
-        branch(x + (x2 - x) * t, y + (y2 - y) * t, a + (r() < 0.5 ? -1 : 1) * (0.6 + r() * 0.5), len * 0.55, depth + 1);
+      seg(x, y, x2, y2, Math.max(0.6, (3 - depth) * 0.8), Math.max(0.25, 0.7 - depth * 0.15));
+      if (depth >= 2) return;
+      var steps = depth === 0 ? Math.max(3, Math.min(10, Math.round(len / 16))) : 1;
+      for (var s2 = 1; s2 <= steps; s2++) {
+        var t = depth === 0 ? s2 / (steps + 1) : 0.55;
+        var bx = x + (x2 - x) * t, by = y + (y2 - y) * t;
+        var sl = len * (depth === 0 ? 0.4 * (1 - t * 0.5) : 0.45);
+        fern(bx, by, a + Math.PI / 3, sl, depth + 1);
+        fern(bx, by, a - Math.PI / 3, sl, depth + 1);
       }
     }
-    for (var i = 0; i < cfg.n; i++) {
-      var side = Math.floor(r() * 4), len = d * (0.5 + r() * 0.9), j = (r() - 0.5) * 1;
-      if (side === 0) branch(r() * w, 0, Math.PI / 2 + j, len, 0);
-      else if (side === 1) branch(r() * w, h, -Math.PI / 2 + j, len, 0);
-      else if (side === 2) branch(0, r() * h, j, len, 0);
-      else branch(w, r() * h, Math.PI + j, len, 0);
+    for (i = 0; i < cfg.n; i++) {
+      var sd = Math.floor(r() * 4), len = d * (0.5 + r() * 0.9), j = (r() - 0.5);
+      if (sd === 0) fern(r() * w, 0, Math.PI / 2 + j, len, 0);
+      else if (sd === 1) fern(r() * w, h, -Math.PI / 2 + j, len, 0);
+      else if (sd === 2) fern(0, r() * h, j, len, 0);
+      else fern(w, r() * h, Math.PI + j, len, 0);
     }
-    // мелкая изморозь
-    g.fillStyle = 'rgba(255,255,255,0.35)';
-    for (var q = 0; q < 260; q++) {
-      var sd = Math.floor(r() * 4), off = r() * d * 0.8, px, py;
-      if (sd === 0) { px = r() * w; py = off; }
-      else if (sd === 1) { px = r() * w; py = h - off; }
-      else if (sd === 2) { px = off; py = r() * h; }
-      else { px = w - off; py = r() * h; }
-      g.beginPath(); g.arc(px, py, r() * 1.8 + 0.3, 0, Math.PI * 2); g.fill();
+
+    // 4. Трещины: рваная линия + тёмная кромка + светлый блик
+    function crack(x, y, a, len, depth) {
+      var pts = [[x, y]], cx = x, cy = y, cur = a, run = 0;
+      while (run < len) {
+        var step = 5 + r() * 9;
+        cur += (r() - 0.5) * 0.7;
+        cx += Math.cos(cur) * step; cy += Math.sin(cur) * step; run += step;
+        pts.push([cx, cy]);
+        if (depth < 2 && r() < 0.07) crack(cx, cy, cur + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.7), (len - run) * 0.6, depth + 1);
+        if (cx < -20 || cy < -20 || cx > w + 20 || cy > h + 20) break;
+      }
+      function path() {
+        g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+        for (var q = 1; q < pts.length; q++) g.lineTo(pts[q][0], pts[q][1]);
+      }
+      g.save(); g.translate(1.2, 1.2);
+      path(); g.strokeStyle = 'rgba(15,40,70,0.35)'; g.lineWidth = 1.2; g.stroke();
+      g.restore();
+      path(); g.strokeStyle = 'rgba(190,225,255,0.15)'; g.lineWidth = 3.5; g.stroke();
+      path(); g.strokeStyle = 'rgba(235,248,255,' + (0.8 - 0.2 * depth) + ')'; g.lineWidth = Math.max(0.6, 1.1 - 0.3 * depth); g.stroke();
+    }
+    for (i = 0; i < cfg.c; i++) {
+      var s3 = Math.floor(r() * 4), cl = d * (0.7 + r() * 1.1), jj = (r() - 0.5) * 0.8;
+      if (s3 === 0) crack(r() * w, 0, Math.PI / 2 + jj, cl, 0);
+      else if (s3 === 1) crack(r() * w, h, -Math.PI / 2 + jj, cl, 0);
+      else if (s3 === 2) crack(0, r() * h, jj, cl, 0);
+      else crack(w, r() * h, Math.PI + jj, cl, 0);
+    }
+
+    // 5. Искры (блики на гранях льда)
+    for (i = 0; i < 9; i++) {
+      var gs = Math.floor(r() * 4), gd = r() * d * 0.8, gx, gy;
+      if (gs === 0) { gx = r() * w; gy = gd; } else if (gs === 1) { gx = r() * w; gy = h - gd; }
+      else if (gs === 2) { gx = gd; gy = r() * h; } else { gx = w - gd; gy = r() * h; }
+      var gl = 4 + r() * 6;
+      g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 0.8;
+      g.beginPath(); g.moveTo(gx - gl, gy); g.lineTo(gx + gl, gy); g.moveTo(gx, gy - gl); g.lineTo(gx, gy + gl); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.95)';
+      g.beginPath(); g.arc(gx, gy, 1.6, 0, Math.PI * 2); g.fill();
     }
   }
 
@@ -364,21 +420,55 @@
 
     if (!baseStyle) {
       baseStyle = document.createElement('style');
-      baseStyle.textContent = '@keyframes ny-freeze{from{opacity:0;transform:scale(1.2);}to{opacity:1;transform:scale(1);}}';
+      // медленное и плавное появление: сначала проступает, потом "садится" на экран
+      baseStyle.textContent = '@keyframes ny-freeze{from{opacity:0;transform:scale(1.06);}to{opacity:1;transform:scale(1);}}';
       document.head.appendChild(baseStyle);
     }
     var c = document.createElement('canvas');
     c.id = 'ny-frost';
     c.width = window.innerWidth; c.height = window.innerHeight;
     c.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:998;' +
-      'animation:ny-freeze 7s ease-out both;';
+      'animation:ny-freeze 9s ease-in-out .3s both;';
     drawFrost(c, c.width, c.height, FROST[level]);
     document.body.appendChild(c);
     frostEl = c;
+    if (playing) c.style.visibility = 'hidden';
   }
 
-  function frostVisibility() {
-    if (frostEl) frostEl.style.visibility = (bool('ny_pause') && playerOpen()) ? 'hidden' : 'visible';
+  function frostHide() {
+    if (frostEl) frostEl.style.visibility = 'hidden';
+  }
+  // после выхода из плеера лёд проступает заново, медленно и с задержкой
+  function frostShow() {
+    if (!frostEl) return;
+    frostEl.style.visibility = 'visible';
+    frostEl.style.animation = 'none';
+    void frostEl.offsetWidth;
+    frostEl.style.animation = 'ny-freeze 9s ease-in-out .8s both';
+  }
+
+  // Плавное появление снега и заморозки после просмотра видео
+  var playing = false, fadeTimer = 0;
+  function fadeSnow(show) {
+    if (!canvas) return;
+    canvas.style.transition = 'none';
+    canvas.style.opacity = '0';
+    if (!show) return;
+    void canvas.offsetWidth;
+    canvas.style.transition = 'opacity 4s ease-in-out';
+    canvas.style.opacity = '1';
+  }
+  function tick() {
+    var p = bool('ny_pause') && playerOpen();
+    if (p === playing) return;
+    playing = p;
+    clearTimeout(fadeTimer);
+    if (p) {
+      fadeSnow(false); frostHide();
+    } else {
+      if (canvas) { canvas.style.transition = 'none'; canvas.style.opacity = '0'; }
+      fadeTimer = setTimeout(function () { fadeSnow(true); frostShow(); }, 700);
+    }
   }
 
   // ---------- Настройки ----------
@@ -437,7 +527,7 @@
   function start() {
     addSettings();
     applyAll();
-    setInterval(frostVisibility, 800);
+    setInterval(tick, 400);
     try {
       Lampa.Storage.listener.follow('change', function (e) {
         if (e && e.name && String(e.name).indexOf('ny_') === 0) setTimeout(applyAll, 50);
