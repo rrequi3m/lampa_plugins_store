@@ -21,6 +21,8 @@
     ny_style: 'flake',    // flake | dot | mix
     ny_sway: true,        // покачивание из стороны в сторону
     ny_pause: true,       // пауза снега при просмотре видео
+    ny_layer: 'behind',   // behind (за постерами, на фоне) | front (поверх всего)
+    ny_frost: 'light',    // off | light | medium | strong
     ny_fps: '30'          // ограничение кадров
   };
 
@@ -213,6 +215,7 @@
     if (t - lastCheck > 500) {
       lastCheck = t;
       paused = document.hidden || (bool('ny_pause') && playerOpen());
+      if (canvas && !canvas.parentNode) placeCanvas();
     }
     if (paused) {
       if (!cleared) { ctx.clearRect(0, 0, W, H); cleared = true; }
@@ -239,14 +242,31 @@
     }
   }
 
+  // Слой снега. "behind": сразу после фона Lampa (.background), значит ПОД постерами и меню.
+  // "front": поверх всего интерфейса.
+  function placeCanvas() {
+    if (!canvas) return;
+    var bg = null;
+    if (String(get('ny_layer')) === 'behind') bg = document.querySelector('.background');
+    if (bg && bg.parentNode) {
+      canvas.style.zIndex = '';
+      bg.parentNode.insertBefore(canvas, bg.nextSibling);
+    } else {
+      canvas.style.zIndex = '1000';
+      document.body.appendChild(canvas);
+    }
+  }
+
   function startSnow() {
     if (!canvas) {
       canvas = document.createElement('canvas');
       canvas.id = 'ny-snow';
-      canvas.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1000;';
-      document.body.appendChild(canvas);
+      canvas.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;';
       ctx = canvas.getContext('2d');
+      placeCanvas();
       resize();
+    } else {
+      placeCanvas(); // слой мог измениться в настройках
     }
     buildSprites();
     flakes = [];
@@ -264,7 +284,102 @@
     if (active() && bool('ny_snow')) startSnow(); else stopSnow();
   }
 
-  function applyAll() { applyTheme(); applySnow(); }
+  function applyAll() { applyTheme(); applySnow(); buildFrost(); }
+
+  // ---------- Заморозка экрана ----------
+  var frostEl = null, frostKey = '', baseStyle = null;
+  var FROST = {
+    light: { w: 0.09, n: 38, a: 0.30 },
+    medium: { w: 0.15, n: 70, a: 0.42 },
+    strong: { w: 0.23, n: 110, a: 0.55 }
+  };
+
+  function rng(seed) {
+    return function () {
+      seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+      var t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function drawFrost(c, w, h, cfg) {
+    var g = c.getContext('2d'), r = rng(2026), d = Math.min(w, h) * cfg.w * 1.6;
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = 'rgba(160,210,255,0.05)';
+    g.fillRect(0, 0, w, h);
+
+    function edge(x0, y0, x1, y1) {
+      var gr = g.createLinearGradient(x0, y0, x1, y1);
+      gr.addColorStop(0, 'rgba(215,238,255,' + cfg.a + ')');
+      gr.addColorStop(0.5, 'rgba(190,225,255,' + (cfg.a * 0.35) + ')');
+      gr.addColorStop(1, 'rgba(190,225,255,0)');
+      g.fillStyle = gr;
+    }
+    edge(0, 0, 0, d); g.fillRect(0, 0, w, d);
+    edge(0, h, 0, h - d); g.fillRect(0, h - d, w, d);
+    edge(0, 0, d, 0); g.fillRect(0, 0, d, h);
+    edge(w, 0, w - d, 0); g.fillRect(w - d, 0, d, h);
+
+    g.lineCap = 'round';
+    function branch(x, y, a, len, depth) {
+      if (len < 4 || depth > 3) return;
+      var x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
+      g.strokeStyle = 'rgba(235,248,255,' + Math.min(0.85, (0.25 + 0.1 * (3 - depth)) * (cfg.a / 0.42)) + ')';
+      g.lineWidth = Math.max(0.6, (4 - depth) * 0.7);
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
+      var k = 1 + Math.floor(r() * 2);
+      for (var i = 0; i < k; i++) {
+        var t = 0.4 + r() * 0.35;
+        branch(x + (x2 - x) * t, y + (y2 - y) * t, a + (r() < 0.5 ? -1 : 1) * (0.6 + r() * 0.5), len * 0.55, depth + 1);
+      }
+    }
+    for (var i = 0; i < cfg.n; i++) {
+      var side = Math.floor(r() * 4), len = d * (0.5 + r() * 0.9), j = (r() - 0.5) * 1;
+      if (side === 0) branch(r() * w, 0, Math.PI / 2 + j, len, 0);
+      else if (side === 1) branch(r() * w, h, -Math.PI / 2 + j, len, 0);
+      else if (side === 2) branch(0, r() * h, j, len, 0);
+      else branch(w, r() * h, Math.PI + j, len, 0);
+    }
+    // мелкая изморозь
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    for (var q = 0; q < 260; q++) {
+      var sd = Math.floor(r() * 4), off = r() * d * 0.8, px, py;
+      if (sd === 0) { px = r() * w; py = off; }
+      else if (sd === 1) { px = r() * w; py = h - off; }
+      else if (sd === 2) { px = off; py = r() * h; }
+      else { px = w - off; py = r() * h; }
+      g.beginPath(); g.arc(px, py, r() * 1.8 + 0.3, 0, Math.PI * 2); g.fill();
+    }
+  }
+
+  function buildFrost() {
+    var level = String(get('ny_frost'));
+    var key = (active() && FROST[level]) ? level + '|' + window.innerWidth + 'x' + window.innerHeight : 'off';
+    if (key === frostKey) return; // ничего не поменялось: не перерисовываем и не повторяем анимацию
+    frostKey = key;
+    if (frostEl && frostEl.parentNode) frostEl.parentNode.removeChild(frostEl);
+    frostEl = null;
+    if (key === 'off') return;
+
+    if (!baseStyle) {
+      baseStyle = document.createElement('style');
+      baseStyle.textContent = '@keyframes ny-freeze{from{opacity:0;transform:scale(1.2);}to{opacity:1;transform:scale(1);}}';
+      document.head.appendChild(baseStyle);
+    }
+    var c = document.createElement('canvas');
+    c.id = 'ny-frost';
+    c.width = window.innerWidth; c.height = window.innerHeight;
+    c.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:998;' +
+      'animation:ny-freeze 7s ease-out both;';
+    drawFrost(c, c.width, c.height, FROST[level]);
+    document.body.appendChild(c);
+    frostEl = c;
+  }
+
+  function frostVisibility() {
+    if (frostEl) frostEl.style.visibility = (bool('ny_pause') && playerOpen()) ? 'hidden' : 'visible';
+  }
 
   // ---------- Настройки ----------
   var ICON = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">' +
@@ -295,6 +410,7 @@
     p('ny_garland', 'trigger', null, 'Гирлянда', 'Огоньки сверху экрана');
     head('Снегопад');
     p('ny_snow', 'trigger', null, 'Снег', 'Падающие снежинки');
+    p('ny_layer', 'select', { behind: 'На фоне (за постерами)', front: 'Поверх всего' }, 'Слой снега', 'На фоне снег не летит перед постерами и меню');
     p('ny_count', 'select', { '25': 'Мало (25)', '60': 'Средне (60)', '100': 'Много (100)', '160': 'Метель (160)' }, 'Количество снежинок');
     p('ny_speed', 'select', { '0.5': 'Медленно', '1': 'Нормально', '1.6': 'Быстро', '2.5': 'Очень быстро' }, 'Скорость');
     p('ny_dir', 'select', {
@@ -304,6 +420,8 @@
     p('ny_size', 'select', { small: 'Маленькие', medium: 'Средние', large: 'Большие', mixed: 'Разные' }, 'Размер');
     p('ny_style', 'select', { flake: 'Снежинки', dot: 'Точки', mix: 'Микс' }, 'Вид');
     p('ny_sway', 'trigger', null, 'Покачивание', 'Снег слегка колышется из стороны в сторону');
+    head('Заморозка экрана');
+    p('ny_frost', 'select', { off: 'Выключено', light: 'Лёгкая', medium: 'Средняя', strong: 'Сильная' }, 'Эффект заморозки', 'Иней по краям экрана: как будто он замерзает');
     head('Производительность');
     p('ny_fps', 'select', { '20': 'Экономный (20 кадров)', '30': 'Обычный (30 кадров)', '60': 'Плавный (60 кадров)' }, 'Частота кадров', 'Для слабых ТВ выберите «Экономный»');
     p('ny_pause', 'trigger', null, 'Пауза при видео', 'Останавливать снег во время просмотра, чтобы не нагружать устройство');
@@ -313,12 +431,13 @@
   var rt = 0;
   window.addEventListener('resize', function () {
     clearTimeout(rt);
-    rt = setTimeout(function () { resize(); applyTheme(); }, 250);
+    rt = setTimeout(function () { resize(); applyTheme(); buildFrost(); }, 250);
   });
 
   function start() {
     addSettings();
     applyAll();
+    setInterval(frostVisibility, 800);
     try {
       Lampa.Storage.listener.follow('change', function (e) {
         if (e && e.name && String(e.name).indexOf('ny_') === 0) setTimeout(applyAll, 50);
