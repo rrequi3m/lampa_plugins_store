@@ -12,6 +12,7 @@
   var DEF = {
     ny_auto: true,        // включаться только в сезон (1 декабря - 20 января)
     ny_theme: 'newyear',  // newyear | winter | off
+    ny_focus: '0.32',     // насыщенность выделения (прозрачность): 0.2 | 0.32 | 0.5 | 1
     ny_gpos: 'top',       // гирлянда: off | top | bottom | top_bottom | sides | all
     ny_snow: true,        // снегопад
     ny_count: '60',       // количество снежинок
@@ -51,7 +52,14 @@
     winter: { a: '#2f8fff', b: '#6fcbff', g: '#d8efff', t1: 'rgba(80,150,255,.22)', t2: 'rgba(200,235,255,.10)' }
   };
 
-  function themeCss(p) {
+  function rgba(hex, a) {
+    var n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+
+  // k = насыщенность выделения: чем меньше, тем прозрачнее и спокойнее
+  function themeCss(p, k) {
+    k = isNaN(k) ? 0.32 : Math.max(0.1, Math.min(1, k));
     var focusSel = '.menu__item.focus,.settings-folder.focus,.settings-param.focus,.selectbox-item.focus,' +
       '.full-start__button.focus,.full-start-new__button.focus,.simple-button.focus,.head__action.focus,' +
       '.navigation-tabs__button.focus,.settings-param-title.focus,.torrent-item.focus,.online.focus';
@@ -59,8 +67,9 @@
       'body::before{content:"";position:fixed;top:0;left:0;right:0;bottom:0;pointer-events:none;z-index:999;',
       'background:radial-gradient(ellipse at 0% 0%,' + p.t1 + ',transparent 55%),',
       'radial-gradient(ellipse at 100% 100%,' + p.t2 + ',transparent 55%);}',
-      focusSel + '{background:linear-gradient(90deg,' + p.a + ',' + p.b + ') !important;color:#fff !important;',
-      'box-shadow:0 0 1.2em ' + p.t1 + ' !important;}',
+      focusSel + '{background:linear-gradient(90deg,' + rgba(p.a, k) + ',' + rgba(p.b, k * 0.8) + ') !important;color:#fff !important;',
+      // тонкая светлая кромка вместо яркой заливки: минималистично
+      'box-shadow:inset 0 0 0 1px rgba(255,255,255,' + (0.1 + k * 0.2) + '),0 0 1em ' + rgba(p.a, k * 0.3) + ' !important;}',
       '.card.focus .card__view::after,.card-more.focus .card-more__box::after,.extensions__item.focus::after{',
       'border-color:' + p.g + ' !important;}',
       '.head__time,.head__title{color:' + p.g + ' !important;}'
@@ -160,7 +169,7 @@
     if (theme === 'off' || !PALETTES[theme]) return;
     styleEl = document.createElement('style');
     styleEl.id = 'ny-theme-style';
-    styleEl.textContent = themeCss(PALETTES[theme]);
+    styleEl.textContent = themeCss(PALETTES[theme], num('ny_focus'));
     document.head.appendChild(styleEl);
   }
 
@@ -619,6 +628,7 @@
     head('До Нового года осталось дней: ' + daysToNY());
     p('ny_auto', 'trigger', null, 'Только в сезон', 'Включать эффекты с 1 декабря по 20 января');
     head('Интерфейс');
+    p('ny_focus', 'select', { '0.2': 'Очень лёгкое', '0.32': 'Лёгкое (по умолчанию)', '0.5': 'Среднее', '1': 'Яркое (как раньше)' }, 'Прозрачность выделения', 'Насколько заметна цветная подсветка выбранного элемента');
     p('ny_theme', 'select', { newyear: 'Новый год', winter: 'Зима', off: 'Выключено' }, 'Стиль интерфейса', 'Цвета меню, кнопок и рамок');
     p('ny_gpos', 'select', { off: 'Выключена', top: 'Сверху', bottom: 'Снизу', top_bottom: 'Сверху и снизу', sides: 'По бокам', all: 'Везде (по всему краю)' }, 'Гирлянда', 'Где показывать огоньки. Во время видео скрывается');
     head('Снегопад');
