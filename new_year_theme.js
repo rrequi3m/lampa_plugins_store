@@ -12,7 +12,7 @@
   var DEF = {
     ny_auto: true,        // включаться только в сезон (1 декабря - 20 января)
     ny_theme: 'newyear',  // newyear | winter | off
-    ny_garland: true,     // гирлянда сверху
+    ny_gpos: 'top',       // гирлянда: off | top | bottom | top_bottom | sides | all
     ny_snow: true,        // снегопад
     ny_count: '60',       // количество снежинок
     ny_speed: '1',        // скорость
@@ -63,8 +63,19 @@
       'box-shadow:0 0 1.2em ' + p.t1 + ' !important;}',
       '.card.focus .card__view::after,.card-more.focus .card-more__box::after,.extensions__item.focus::after{',
       'border-color:' + p.g + ' !important;}',
-      '.head__time,.head__title{color:' + p.g + ' !important;}',
-      '.ny-garland{position:fixed;top:0;left:0;right:0;height:26px;z-index:1001;pointer-events:none;}',
+      '.head__time,.head__title{color:' + p.g + ' !important;}'
+    ].join('');
+  }
+
+  var styleEl = null, garlandEls = [], baseStyle = null;
+
+  // Общие стили (гирлянда, анимации льда): нужны независимо от выбранной темы
+  function ensureBaseStyle() {
+    if (baseStyle) return;
+    baseStyle = document.createElement('style');
+    baseStyle.id = 'ny-base-style';
+    baseStyle.textContent = [
+      '.ny-garland{position:fixed;height:26px;z-index:1001;pointer-events:none;}',
       '.ny-garland svg{position:absolute;top:0;left:0;width:100%;height:14px;}',
       '.ny-bulb{position:absolute;top:3px;width:8px;height:12px;margin-left:-4px;',
       'border-radius:50% 50% 50% 50%/60% 60% 40% 40%;opacity:.95;}',
@@ -75,14 +86,23 @@
       '.ny-garland.blink .ny-bulb{animation:ny-blink 1.6s ease-in-out infinite alternate;}',
       '.ny-garland.blink .ny-bulb.d1{animation-delay:.5s;}',
       '.ny-garland.blink .ny-bulb.d2{animation-delay:1s;}',
-      '@keyframes ny-blink{from{opacity:.35;}to{opacity:1;}}'
+      '@keyframes ny-blink{from{opacity:.35;}to{opacity:1;}}',
+      '@keyframes ny-freeze{from{opacity:0;transform:scale(1.06);}to{opacity:1;transform:scale(1);}}',
+      '@keyframes ny-breathe{from{opacity:.8;transform:scale(1);}to{opacity:1;transform:scale(1.015);}}'
     ].join('');
+    document.head.appendChild(baseStyle);
   }
 
-  var styleEl = null, garlandEl = null;
+  // Какие стороны экрана украшаем
+  var GSIDES = {
+    top: ['top'], bottom: ['bottom'], top_bottom: ['top', 'bottom'],
+    sides: ['left', 'right'], all: ['top', 'bottom', 'left', 'right']
+  };
 
-  function buildGarland(withBlink) {
-    var n = Math.max(10, Math.min(30, Math.round(window.innerWidth / 70)));
+  function buildGarlandSide(side, withBlink) {
+    var vertical = side === 'left' || side === 'right';
+    var len = vertical ? window.innerHeight : window.innerWidth;
+    var n = Math.max(10, Math.min(30, Math.round(len / 70)));
     var w = 100 / n, d = 'M0 0';
     for (var i = 0; i < n; i++) d += ' Q' + ((i + 0.5) * w) + ' 7 ' + ((i + 1) * w) + ' 0';
     var html = '<svg viewBox="0 0 100 14" preserveAspectRatio="none"><path d="' + d +
@@ -93,25 +113,55 @@
     var el = document.createElement('div');
     el.className = 'ny-garland' + (withBlink ? ' blink' : '');
     el.innerHTML = html;
+    var st = el.style;
+    if (side === 'top') {
+      st.top = '0'; st.left = '0'; st.right = '0';
+    } else if (side === 'bottom') {
+      st.bottom = '0'; st.left = '0'; st.right = '0'; st.transform = 'scaleY(-1)';
+    } else if (side === 'left') {
+      // повёрнутая на -90 градусов верхняя гирлянда: огоньки смотрят вправо
+      st.left = '0'; st.top = window.innerHeight + 'px'; st.width = window.innerHeight + 'px';
+      st.transformOrigin = '0 0'; st.transform = 'rotate(-90deg)';
+    } else {
+      st.left = window.innerWidth + 'px'; st.top = '0'; st.width = window.innerHeight + 'px';
+      st.transformOrigin = '0 0'; st.transform = 'rotate(90deg)';
+    }
     return el;
+  }
+
+  function applyGarland() {
+    garlandEls.forEach(function (e) { if (e.parentNode) e.parentNode.removeChild(e); });
+    garlandEls = [];
+    var pos = String(get('ny_gpos'));
+    if (!active() || !GSIDES[pos]) return;
+    ensureBaseStyle();
+    var blink = num('ny_fps') > 20; // в экономном режиме не мигаем
+    GSIDES[pos].forEach(function (sd) {
+      var el = buildGarlandSide(sd, blink);
+      document.body.appendChild(el);
+      garlandEls.push(el);
+      if (playing) { el.style.visibility = 'hidden'; el.style.opacity = '0'; }
+    });
+  }
+  function garlandHide() {
+    garlandEls.forEach(function (e) { e.style.transition = 'none'; e.style.opacity = '0'; e.style.visibility = 'hidden'; });
+  }
+  function garlandShow() {
+    garlandEls.forEach(function (e) {
+      e.style.visibility = 'visible'; e.style.transition = 'none'; e.style.opacity = '0';
+      void e.offsetWidth;
+      e.style.transition = 'opacity 3s ease-in-out'; e.style.opacity = '1';
+    });
   }
 
   function applyTheme() {
     var theme = active() ? String(get('ny_theme')) : 'off';
     if (styleEl) { styleEl.parentNode && styleEl.parentNode.removeChild(styleEl); styleEl = null; }
-    if (garlandEl) { garlandEl.parentNode && garlandEl.parentNode.removeChild(garlandEl); garlandEl = null; }
     if (theme === 'off' || !PALETTES[theme]) return;
-
     styleEl = document.createElement('style');
     styleEl.id = 'ny-theme-style';
     styleEl.textContent = themeCss(PALETTES[theme]);
     document.head.appendChild(styleEl);
-
-    if (bool('ny_garland')) {
-      // при "экономном" режиме (20 кадров) мигание отключаем: меньше нагрузка на слабые ТВ
-      garlandEl = buildGarland(num('ny_fps') > 20);
-      document.body.appendChild(garlandEl);
-    }
   }
 
   // ---------- Снегопад ----------
@@ -285,15 +335,18 @@
     if (active() && bool('ny_snow')) startSnow(); else stopSnow();
   }
 
-  function applyAll() { applyTheme(); applySnow(); buildFrost(); }
+  function applyAll() { applyTheme(); applyGarland(); applySnow(); buildFrost(); }
 
   // ---------- Заморозка экрана ----------
-  var frostEl = null, frostKey = '', baseStyle = null;
-  // w: ширина зоны льда (доля от меньшей стороны), n: кристаллы, c: трещины, b: зерно инея, a: плотность
+  // Два слоя: мягкий сине-белый иней по краям (рисуется один раз) и слой роста,
+  // где линии, трещины и точки "раскрываются" от краёв экрана внутрь.
+  var frostEl = null, frostGX = null, frostGW = 0, frostGH = 0, frostKey = '';
+  var frostOps = [], frostRaf = 0, frostStart = null, frostLast = 0, frostDelay = 0;
+  var FROST_T = 8; // секунд на полный рост
   var FROST = {
-    light: { w: 0.065, n: 26, c: 4, b: 1400, a: 0.30 },
-    medium: { w: 0.10, n: 46, c: 7, b: 2200, a: 0.42 },
-    strong: { w: 0.15, n: 70, c: 11, b: 3200, a: 0.55 }
+    light: { w: 0.05, veins: 40, cracks: 3, dots: 120, a: 0.30 },
+    medium: { w: 0.075, veins: 70, cracks: 5, dots: 220, a: 0.42 },
+    strong: { w: 0.11, veins: 110, cracks: 8, dots: 340, a: 0.55 }
   };
 
   function rng(seed) {
@@ -305,108 +358,169 @@
     };
   }
 
-  // Реалистичный лёд: матовый налёт с неровным краем, папоротниковые кристаллы с блеском,
-  // трещины с тенью и бликом, искры на гранях. Рисуется один раз.
-  function drawFrost(c, w, h, cfg) {
-    var g = c.getContext('2d'), r = rng(2026), d = Math.min(w, h) * cfg.w * 1.6, i;
+  // Слой 1: мягкий сине-белый иней
+  function drawFrostBase(c, w, h, cfg) {
+    var g = c.getContext('2d'), r = rng(7), d = Math.min(w, h) * cfg.w * 2.1, i;
     g.clearRect(0, 0, w, h);
-    g.lineCap = 'round'; g.lineJoin = 'round';
     g.fillStyle = 'rgba(160,210,255,0.04)';
     g.fillRect(0, 0, w, h);
-
-    // 1. Основа: тонкий матовый градиент у самого края
     function edge(x0, y0, x1, y1) {
       var gr = g.createLinearGradient(x0, y0, x1, y1);
-      gr.addColorStop(0, 'rgba(215,238,255,' + (cfg.a * 0.55) + ')');
-      gr.addColorStop(1, 'rgba(190,225,255,0)');
+      gr.addColorStop(0, 'rgba(240,248,255,' + cfg.a + ')');
+      gr.addColorStop(0.35, 'rgba(190,225,255,' + (cfg.a * 0.6) + ')');
+      gr.addColorStop(0.7, 'rgba(130,190,255,' + (cfg.a * 0.25) + ')');
+      gr.addColorStop(1, 'rgba(130,190,255,0)');
       g.fillStyle = gr;
     }
-    var bd = d * 0.7;
-    edge(0, 0, 0, bd); g.fillRect(0, 0, w, bd);
-    edge(0, h, 0, h - bd); g.fillRect(0, h - bd, w, bd);
-    edge(0, 0, bd, 0); g.fillRect(0, 0, bd, h);
-    edge(w, 0, w - bd, 0); g.fillRect(w - bd, 0, bd, h);
+    edge(0, 0, 0, d); g.fillRect(0, 0, w, d);
+    edge(0, h, 0, h - d); g.fillRect(0, h - d, w, d);
+    edge(0, 0, d, 0); g.fillRect(0, 0, d, h);
+    edge(w, 0, w - d, 0); g.fillRect(w - d, 0, d, h);
+    // лёгкое зерно, чтобы иней не выглядел гладким
+    for (i = 0; i < cfg.dots * 3; i++) {
+      var sd = Math.floor(r() * 4), dep = d * Math.pow(r(), 2), k = 1 - dep / d, px, py;
+      if (sd === 0) { px = r() * w; py = dep; } else if (sd === 1) { px = r() * w; py = h - dep; }
+      else if (sd === 2) { px = dep; py = r() * h; } else { px = w - dep; py = r() * h; }
+      g.fillStyle = 'rgba(235,246,255,' + (cfg.a * k * 0.25) + ')';
+      g.beginPath(); g.arc(px, py, 1 + r() * 4 * k, 0, Math.PI * 2); g.fill();
+    }
+  }
 
-    // 2. Неровный налёт: густо у края, редеет к центру
-    for (i = 0; i < cfg.b; i++) {
-      var side = Math.floor(r() * 4), depth = d * Math.pow(r(), 2.2), k = 1 - depth / d;
-      var px, py;
-      if (side === 0) { px = r() * w; py = depth; }
-      else if (side === 1) { px = r() * w; py = h - depth; }
-      else if (side === 2) { px = depth; py = r() * h; }
-      else { px = w - depth; py = r() * h; }
-      g.fillStyle = 'rgba(228,244,255,' + (cfg.a * k * (0.2 + r() * 0.5)) + ')';
-      g.beginPath(); g.arc(px, py, 1.2 + r() * (5 + 9 * k), 0, Math.PI * 2); g.fill();
+  // Слой 2: список элементов роста (короткие линии, трещины, точки)
+  function buildOps(w, h, cfg) {
+    var r = rng(2026), d = Math.min(w, h) * cfg.w * 1.6, ops = [], T = FROST_T, i;
+    function edgePoint() {
+      var sd = Math.floor(r() * 4);
+      if (sd === 0) return { x: r() * w, y: 0, a: Math.PI / 2 };
+      if (sd === 1) return { x: r() * w, y: h, a: -Math.PI / 2 };
+      if (sd === 2) return { x: 0, y: r() * h, a: 0 };
+      return { x: w, y: r() * h, a: Math.PI };
     }
-
-    // 3. Кристаллы-папоротники (шестилучевая симметрия, 60 градусов), свечение + яркая жилка
-    function seg(x1, y1, x2, y2, wd, al) {
-      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2);
-      g.strokeStyle = 'rgba(180,220,255,' + (al * 0.25) + ')'; g.lineWidth = wd * 3; g.stroke();
-      g.strokeStyle = 'rgba(242,251,255,' + al + ')'; g.lineWidth = wd; g.stroke();
-    }
-    function fern(x, y, a, len, depth) {
-      if (len < 5) return;
-      var x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
-      seg(x, y, x2, y2, Math.max(0.6, (3 - depth) * 0.8), Math.max(0.25, 0.7 - depth * 0.15));
-      if (depth >= 2) return;
-      var steps = depth === 0 ? Math.max(3, Math.min(10, Math.round(len / 16))) : 1;
-      for (var s2 = 1; s2 <= steps; s2++) {
-        var t = depth === 0 ? s2 / (steps + 1) : 0.55;
-        var bx = x + (x2 - x) * t, by = y + (y2 - y) * t;
-        var sl = len * (depth === 0 ? 0.4 * (1 - t * 0.5) : 0.45);
-        fern(bx, by, a + Math.PI / 3, sl, depth + 1);
-        fern(bx, by, a - Math.PI / 3, sl, depth + 1);
-      }
-    }
-    for (i = 0; i < cfg.n; i++) {
-      var sd = Math.floor(r() * 4), len = d * (0.5 + r() * 0.9), j = (r() - 0.5);
-      if (sd === 0) fern(r() * w, 0, Math.PI / 2 + j, len, 0);
-      else if (sd === 1) fern(r() * w, h, -Math.PI / 2 + j, len, 0);
-      else if (sd === 2) fern(0, r() * h, j, len, 0);
-      else fern(w, r() * h, Math.PI + j, len, 0);
-    }
-
-    // 4. Трещины: рваная линия + тёмная кромка + светлый блик
-    function crack(x, y, a, len, depth) {
-      var pts = [[x, y]], cx = x, cy = y, cur = a, run = 0;
+    function walk(x, y, a, len, jit) {
+      var pts = [[x, y]], run = 0, cur = a;
       while (run < len) {
-        var step = 5 + r() * 9;
-        cur += (r() - 0.5) * 0.7;
-        cx += Math.cos(cur) * step; cy += Math.sin(cur) * step; run += step;
-        pts.push([cx, cy]);
-        if (depth < 2 && r() < 0.07) crack(cx, cy, cur + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.7), (len - run) * 0.6, depth + 1);
-        if (cx < -20 || cy < -20 || cx > w + 20 || cy > h + 20) break;
+        var step = 4 + r() * 7;
+        cur += (r() - 0.5) * jit;
+        x += Math.cos(cur) * step; y += Math.sin(cur) * step; run += step;
+        pts.push([x, y]);
       }
-      function path() {
-        g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
-        for (var q = 1; q < pts.length; q++) g.lineTo(pts[q][0], pts[q][1]);
+      return pts;
+    }
+    function addPoly(kind, pts, t0, dur) {
+      var cum = [0];
+      for (var k = 1; k < pts.length; k++) {
+        var dx = pts[k][0] - pts[k - 1][0], dy = pts[k][1] - pts[k - 1][1];
+        cum.push(cum[k - 1] + Math.sqrt(dx * dx + dy * dy));
       }
+      ops.push({ k: kind, pts: pts, cum: cum, total: cum[cum.length - 1], t0: t0, dur: dur, drawn: 0, done: false });
+    }
+    function addDot(x, y, rad, t0) {
+      ops.push({ k: 'd', x: x, y: y, rad: rad, t0: t0, done: false });
+    }
+    function segAngle(pts, idx) {
+      var p = pts[idx], q = pts[Math.min(idx + 1, pts.length - 1)];
+      return Math.atan2(q[1] - p[1], q[0] - p[0]);
+    }
+    function fork(kind, pts, t0, dur, len) {
+      var idx = Math.floor((pts.length - 1) * (0.35 + r() * 0.35));
+      var st = pts[idx];
+      var fp = walk(st[0], st[1], segAngle(pts, idx) + (r() < 0.5 ? -1 : 1) * (0.4 + r() * 0.5), len * 0.45, 0.6);
+      addPoly(kind, fp, t0 + dur * (idx / pts.length), 1 + r());
+    }
+
+    // тонкие линии "изморози"
+    for (i = 0; i < cfg.veins; i++) {
+      var e = edgePoint(), len = d * (0.25 + r() * 0.65);
+      var pts = walk(e.x, e.y, e.a + (r() - 0.5) * 0.9, len, 0.7);
+      var t0 = r() * 0.55 * T, dur = 1.4 + r() * 2.2;
+      addPoly('v', pts, t0, dur);
+      if (r() < 0.2) fork('v', pts, t0, dur, len);
+      var end = pts[pts.length - 1];
+      addDot(end[0], end[1], 1.2 + r() * 1.6, t0 + dur);
+    }
+    // небольшие трещины
+    for (i = 0; i < cfg.cracks; i++) {
+      var e2 = edgePoint(), cl = d * (0.4 + r() * 0.5);
+      var cp = walk(e2.x, e2.y, e2.a + (r() - 0.5) * 0.8, cl, 0.8);
+      var ct = T * 0.2 + r() * T * 0.5, cd = 2 + r() * 1.5;
+      addPoly('c', cp, ct, cd);
+      if (r() < 0.5) fork('c', cp, ct, cd, cl);
+    }
+    // точки: чем ближе к краю, тем раньше и больше
+    for (i = 0; i < cfg.dots; i++) {
+      var sd = Math.floor(r() * 4), dep = d * Math.pow(r(), 1.8), px, py;
+      if (sd === 0) { px = r() * w; py = dep; } else if (sd === 1) { px = r() * w; py = h - dep; }
+      else if (sd === 2) { px = dep; py = r() * h; } else { px = w - dep; py = r() * h; }
+      addDot(px, py, 0.7 + r() * 1.8, (dep / d) * 0.45 * T + r() * 0.4 * T);
+    }
+    ops.sort(function (a, b) { return a.t0 - b.t0; });
+    return ops;
+  }
+
+  function pointAt(op, L) {
+    var c = op.cum, p = op.pts, k = 1;
+    while (k < c.length - 1 && c[k] < L) k++;
+    var seg = (c[k] - c[k - 1]) || 1, t = Math.min(1, Math.max(0, (L - c[k - 1]) / seg));
+    return [p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t, k];
+  }
+
+  function growOp(g, op, L) {
+    var a = pointAt(op, op.drawn), b = pointAt(op, L);
+    function path() {
+      g.beginPath(); g.moveTo(a[0], a[1]);
+      for (var q = a[2]; q < b[2]; q++) g.lineTo(op.pts[q][0], op.pts[q][1]);
+      g.lineTo(b[0], b[1]);
+    }
+    if (op.k === 'c') {
       g.save(); g.translate(1.2, 1.2);
       path(); g.strokeStyle = 'rgba(15,40,70,0.35)'; g.lineWidth = 1.2; g.stroke();
       g.restore();
-      path(); g.strokeStyle = 'rgba(190,225,255,0.15)'; g.lineWidth = 3.5; g.stroke();
-      path(); g.strokeStyle = 'rgba(235,248,255,' + (0.8 - 0.2 * depth) + ')'; g.lineWidth = Math.max(0.6, 1.1 - 0.3 * depth); g.stroke();
+      path(); g.strokeStyle = 'rgba(190,225,255,0.15)'; g.lineWidth = 3.2; g.stroke();
+      path(); g.strokeStyle = 'rgba(235,248,255,0.85)'; g.lineWidth = 1; g.stroke();
+    } else {
+      path(); g.strokeStyle = 'rgba(170,215,255,0.18)'; g.lineWidth = 2.4; g.stroke();
+      path(); g.strokeStyle = 'rgba(238,249,255,0.8)'; g.lineWidth = 0.9; g.stroke();
     }
-    for (i = 0; i < cfg.c; i++) {
-      var s3 = Math.floor(r() * 4), cl = d * (0.7 + r() * 1.1), jj = (r() - 0.5) * 0.8;
-      if (s3 === 0) crack(r() * w, 0, Math.PI / 2 + jj, cl, 0);
-      else if (s3 === 1) crack(r() * w, h, -Math.PI / 2 + jj, cl, 0);
-      else if (s3 === 2) crack(0, r() * h, jj, cl, 0);
-      else crack(w, r() * h, Math.PI + jj, cl, 0);
-    }
+    op.drawn = L;
+  }
 
-    // 5. Искры (блики на гранях льда)
-    for (i = 0; i < 9; i++) {
-      var gs = Math.floor(r() * 4), gd = r() * d * 0.8, gx, gy;
-      if (gs === 0) { gx = r() * w; gy = gd; } else if (gs === 1) { gx = r() * w; gy = h - gd; }
-      else if (gs === 2) { gx = gd; gy = r() * h; } else { gx = w - gd; gy = r() * h; }
-      var gl = 4 + r() * 6;
-      g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 0.8;
-      g.beginPath(); g.moveTo(gx - gl, gy); g.lineTo(gx + gl, gy); g.moveTo(gx, gy - gl); g.lineTo(gx, gy + gl); g.stroke();
-      g.fillStyle = 'rgba(255,255,255,0.95)';
-      g.beginPath(); g.arc(gx, gy, 1.6, 0, Math.PI * 2); g.fill();
+  function drawDot(g, op) {
+    g.fillStyle = 'rgba(180,220,255,0.18)';
+    g.beginPath(); g.arc(op.x, op.y, op.rad * 2.6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(245,252,255,0.95)';
+    g.beginPath(); g.arc(op.x, op.y, op.rad, 0, Math.PI * 2); g.fill();
+  }
+
+  function frostFrame(now) {
+    frostRaf = requestAnimationFrame(frostFrame);
+    if (frostStart === null) frostStart = now + frostDelay * 1000;
+    if (now - frostLast < 1000 / Math.max(10, num('ny_fps'))) return;
+    frostLast = now;
+    var el = (now - frostStart) / 1000;
+    if (el < 0 || !frostGX) return;
+    var finished = true;
+    for (var i = 0; i < frostOps.length; i++) {
+      var op = frostOps[i];
+      if (op.done) continue;
+      if (el < op.t0) { finished = false; break; } // список отсортирован по времени старта
+      if (op.k === 'd') { drawDot(frostGX, op); op.done = true; continue; }
+      var p = Math.min(1, (el - op.t0) / op.dur), L = op.total * p;
+      if (L > op.drawn) growOp(frostGX, op, L);
+      if (p >= 1) op.done = true; else finished = false;
     }
+    if (finished) { cancelAnimationFrame(frostRaf); frostRaf = 0; }
+  }
+
+  function stopGrow() {
+    if (frostRaf) { cancelAnimationFrame(frostRaf); frostRaf = 0; }
+  }
+  function startGrow(delay) {
+    stopGrow();
+    if (!frostGX) return;
+    frostGX.clearRect(0, 0, frostGW, frostGH);
+    frostOps.forEach(function (o) { o.drawn = 0; o.done = false; });
+    frostStart = null; frostDelay = delay; frostLast = 0;
+    frostRaf = requestAnimationFrame(frostFrame);
   }
 
   function buildFrost() {
@@ -414,28 +528,36 @@
     var key = (active() && FROST[level]) ? level + '|' + window.innerWidth + 'x' + window.innerHeight : 'off';
     if (key === frostKey) return; // ничего не поменялось: не перерисовываем и не повторяем анимацию
     frostKey = key;
+    stopGrow();
     if (frostEl && frostEl.parentNode) frostEl.parentNode.removeChild(frostEl);
-    frostEl = null;
+    frostEl = null; frostGX = null; frostOps = [];
     if (key === 'off') return;
+    ensureBaseStyle();
 
-    if (!baseStyle) {
-      baseStyle = document.createElement('style');
-      // медленное и плавное появление: сначала проступает, потом "садится" на экран
-      baseStyle.textContent = '@keyframes ny-freeze{from{opacity:0;transform:scale(1.06);}to{opacity:1;transform:scale(1);}}';
-      document.head.appendChild(baseStyle);
-    }
-    var c = document.createElement('canvas');
-    c.id = 'ny-frost';
-    c.width = window.innerWidth; c.height = window.innerHeight;
-    c.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:998;' +
+    var w = window.innerWidth, h = window.innerHeight, cfg = FROST[level];
+    var wrap = document.createElement('div');
+    wrap.id = 'ny-frost';
+    wrap.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:998;' +
       'animation:ny-freeze 9s ease-in-out .3s both;';
-    drawFrost(c, c.width, c.height, FROST[level]);
-    document.body.appendChild(c);
-    frostEl = c;
-    if (playing) c.style.visibility = 'hidden';
+    function layer(extra) {
+      var c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;' + (extra || '');
+      return c;
+    }
+    var base = layer(num('ny_fps') > 20 ? 'animation:ny-breathe 8s ease-in-out infinite alternate;' : '');
+    var grow = layer();
+    drawFrostBase(base, w, h, cfg);
+    frostOps = buildOps(w, h, cfg);
+    frostGX = grow.getContext('2d'); frostGW = w; frostGH = h;
+    wrap.appendChild(base); wrap.appendChild(grow);
+    document.body.appendChild(wrap);
+    frostEl = wrap;
+    if (playing) wrap.style.visibility = 'hidden'; else startGrow(1.2);
   }
 
   function frostHide() {
+    stopGrow();
     if (frostEl) frostEl.style.visibility = 'hidden';
   }
   // после выхода из плеера лёд проступает заново, медленно и с задержкой
@@ -445,9 +567,10 @@
     frostEl.style.animation = 'none';
     void frostEl.offsetWidth;
     frostEl.style.animation = 'ny-freeze 9s ease-in-out .8s both';
+    startGrow(1.5);
   }
 
-  // Плавное появление снега и заморозки после просмотра видео
+  // Плавное появление снега, гирлянды и заморозки после просмотра видео
   var playing = false, fadeTimer = 0;
   function fadeSnow(show) {
     if (!canvas) return;
@@ -464,10 +587,10 @@
     playing = p;
     clearTimeout(fadeTimer);
     if (p) {
-      fadeSnow(false); frostHide();
+      fadeSnow(false); frostHide(); garlandHide();
     } else {
       if (canvas) { canvas.style.transition = 'none'; canvas.style.opacity = '0'; }
-      fadeTimer = setTimeout(function () { fadeSnow(true); frostShow(); }, 700);
+      fadeTimer = setTimeout(function () { fadeSnow(true); frostShow(); garlandShow(); }, 700);
     }
   }
 
@@ -497,7 +620,7 @@
     p('ny_auto', 'trigger', null, 'Только в сезон', 'Включать эффекты с 1 декабря по 20 января');
     head('Интерфейс');
     p('ny_theme', 'select', { newyear: 'Новый год', winter: 'Зима', off: 'Выключено' }, 'Стиль интерфейса', 'Цвета меню, кнопок и рамок');
-    p('ny_garland', 'trigger', null, 'Гирлянда', 'Огоньки сверху экрана');
+    p('ny_gpos', 'select', { off: 'Выключена', top: 'Сверху', bottom: 'Снизу', top_bottom: 'Сверху и снизу', sides: 'По бокам', all: 'Везде (по всему краю)' }, 'Гирлянда', 'Где показывать огоньки. Во время видео скрывается');
     head('Снегопад');
     p('ny_snow', 'trigger', null, 'Снег', 'Падающие снежинки');
     p('ny_layer', 'select', { behind: 'На фоне (за постерами)', front: 'Поверх всего' }, 'Слой снега', 'На фоне снег не летит перед постерами и меню');
@@ -511,7 +634,7 @@
     p('ny_style', 'select', { flake: 'Снежинки', dot: 'Точки', mix: 'Микс' }, 'Вид');
     p('ny_sway', 'trigger', null, 'Покачивание', 'Снег слегка колышется из стороны в сторону');
     head('Заморозка экрана');
-    p('ny_frost', 'select', { off: 'Выключено', light: 'Лёгкая', medium: 'Средняя', strong: 'Сильная' }, 'Эффект заморозки', 'Иней по краям экрана: как будто он замерзает');
+    p('ny_frost', 'select', { off: 'Выключено', light: 'Лёгкая', medium: 'Средняя', strong: 'Сильная' }, 'Эффект заморозки', 'Иней, линии, трещины и точки постепенно раскрываются от краёв экрана');
     head('Производительность');
     p('ny_fps', 'select', { '20': 'Экономный (20 кадров)', '30': 'Обычный (30 кадров)', '60': 'Плавный (60 кадров)' }, 'Частота кадров', 'Для слабых ТВ выберите «Экономный»');
     p('ny_pause', 'trigger', null, 'Пауза при видео', 'Останавливать снег во время просмотра, чтобы не нагружать устройство');
@@ -521,10 +644,11 @@
   var rt = 0;
   window.addEventListener('resize', function () {
     clearTimeout(rt);
-    rt = setTimeout(function () { resize(); applyTheme(); buildFrost(); }, 250);
+    rt = setTimeout(function () { resize(); applyGarland(); buildFrost(); }, 250);
   });
 
   function start() {
+    ensureBaseStyle();
     addSettings();
     applyAll();
     setInterval(tick, 400);
