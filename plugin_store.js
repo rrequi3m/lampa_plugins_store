@@ -433,8 +433,7 @@
             Lampa.Modal.close();
             if (isOn(p.url)) { remove(p); reopen(); } else tryInstall(p, reopen);
           }
-        },
-        { name: 'Назад', onSelect: close }
+        }
       ],
       onBack: close
     });
@@ -448,15 +447,22 @@
   }
 
   // Показ списка с долгим нажатием (удержание OK, долгий тап или правая кнопка мыши) = информация
-  function showSelect(title, items, reopen, onSelect) {
-    Lampa.Select.show({ title: title, items: items, onBack: openMain, onSelect: onSelect });
+  // reopen(i) открывает тот же список заново и ставит курсор на строку i: список не прыгает наверх
+  function showSelect(title, items, reopen, onSelect, startIdx) {
+    if (startIdx !== undefined && items[startIdx]) items[startIdx].selected = true;
+    Lampa.Select.show({
+      title: title,
+      items: items,
+      onBack: openMain,
+      onSelect: function (a) { onSelect(a, items.indexOf(a)); }
+    });
     setTimeout(function () {
       $('.selectbox-item').each(function (i) {
         var it = items[i];
         if (!it || !it.plugin) return;
         $(this).on('hover:long contextmenu', function (e) {
           if (e && e.preventDefault) e.preventDefault();
-          showInfo(it.plugin, reopen);
+          showInfo(it.plugin, function () { reopen(i); });
         });
       });
     }, 200);
@@ -466,21 +472,21 @@
     }
   }
 
-  function openCat(cat) {
+  function openCat(cat, idx) {
     var list = LIST.filter(function (p) { return p.cat === cat; });
     var on = list.filter(function (p) { return isOn(p.url); }).length;
-    var again = function () { openCat(cat); };
-    showSelect(CATS[cat] + ' · ' + on + '/' + list.length, list.map(itemRow), again, function (a) {
-      if (isOn(a.plugin.url)) { remove(a.plugin); again(); }
-      else tryInstall(a.plugin, again);
-    });
+    var again = function (i) { openCat(cat, i); };
+    showSelect(CATS[cat] + ' · ' + on + '/' + list.length, list.map(itemRow), again, function (a, i) {
+      if (isOn(a.plugin.url)) { remove(a.plugin); again(i); }
+      else tryInstall(a.plugin, function () { again(i); });
+    }, idx);
   }
 
-  function openRecommended() {
+  function openRecommended(idx) {
     var list = RECOMMENDED.map(function (n) { return BYNAME[n]; }).filter(Boolean);
     var items = [{ title: '⭐ Установить все рекомендованные', all: true, subtitle: 'Плагины с конфликтами будут пропущены' }]
       .concat(list.map(itemRow));
-    showSelect('⭐ Рекомендованные', items, openRecommended, function (a) {
+    showSelect('⭐ Рекомендованные', items, openRecommended, function (a, i) {
       if (a.all) {
         var added = 0, skipped = 0;
         list.forEach(function (p) {
@@ -489,13 +495,13 @@
           install(p, true); added++;
         });
         Lampa.Noty.show('Установлено: ' + added + (skipped ? ', пропущено из-за конфликтов: ' + skipped : '') + '. Перезапустите Lampa');
-        openRecommended();
-      } else if (isOn(a.plugin.url)) { remove(a.plugin); openRecommended(); }
-      else tryInstall(a.plugin, openRecommended);
-    });
+        openRecommended(i);
+      } else if (isOn(a.plugin.url)) { remove(a.plugin); openRecommended(i); }
+      else tryInstall(a.plugin, function () { openRecommended(i); });
+    }, idx);
   }
 
-  function openInstalled() {
+  function openInstalled(idx) {
     var seenU = {};
     var list = plugins().concat(cubList()).filter(function (s) {
       var k = norm(s.url);
@@ -507,9 +513,9 @@
       return known || { name: s.name || s.url, url: s.url, desc: 'Установлен вне магазина', cat: null };
     });
     if (!list.length) { Lampa.Noty.show('Установленных плагинов пока нет'); return openMain(); }
-    showSelect('📦 Установленные · ' + list.length, list.map(itemRow), openInstalled, function (a) {
-      showInfo(a.plugin, openInstalled);
-    });
+    showSelect('📦 Установленные · ' + list.length, list.map(itemRow), openInstalled, function (a, i) {
+      showInfo(a.plugin, function () { openInstalled(i); });
+    }, idx);
   }
 
   function openConflicts() {
