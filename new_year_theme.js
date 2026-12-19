@@ -23,6 +23,7 @@
     ny_sway: true,        // покачивание из стороны в сторону
     ny_pause: true,       // пауза снега при просмотре видео
     ny_layer: 'behind',   // behind (за постерами, на фоне) | front (поверх всего)
+    ny_tint: true,        // цветная подсветка по углам экрана (скрывается при видео)
     ny_frost: 'light',    // off | light | medium | strong
     ny_fstyle: 'lines',   // lines | grunge | hoar | window | fern
     ny_fps: '30'          // ограничение кадров
@@ -59,15 +60,22 @@
   }
 
   // k = насыщенность выделения: чем меньше, тем прозрачнее и спокойнее
-  function themeCss(p, k) {
+  function themeCss(p, k, tint) {
     k = isNaN(k) ? 0.32 : Math.max(0.1, Math.min(1, k));
     var focusSel = '.menu__item.focus,.settings-folder.focus,.settings-param.focus,.selectbox-item.focus,' +
       '.full-start__button.focus,.full-start-new__button.focus,.simple-button.focus,.head__action.focus,' +
       '.navigation-tabs__button.focus,.settings-param-title.focus,.torrent-item.focus,.online.focus';
-    return [
+    // Подсветка по углам (слева сверху и справа снизу). Во время видео плавно гаснет,
+    // чтобы не мешать тёмным сценам.
+    var tintCss = tint ? [
       'body::before{content:"";position:fixed;top:0;left:0;right:0;bottom:0;pointer-events:none;z-index:999;',
+      'transition:opacity 1.2s ease-in-out;',
       'background:radial-gradient(ellipse at 0% 0%,' + p.t1 + ',transparent 55%),',
       'radial-gradient(ellipse at 100% 100%,' + p.t2 + ',transparent 55%);}',
+      'body.ny-playing::before{opacity:0 !important;}'
+    ].join('') : '';
+    return [
+      tintCss,
       focusSel + '{background:linear-gradient(90deg,' + rgba(p.a, k) + ',' + rgba(p.b, k * 0.8) + ') !important;color:#fff !important;',
       // тонкая светлая кромка вместо яркой заливки: минималистично
       'box-shadow:inset 0 0 0 1px rgba(255,255,255,' + (0.1 + k * 0.2) + '),0 0 1em ' + rgba(p.a, k * 0.3) + ' !important;}',
@@ -172,7 +180,7 @@
     if (theme === 'off' || !PALETTES[theme]) return;
     styleEl = document.createElement('style');
     styleEl.id = 'ny-theme-style';
-    styleEl.textContent = themeCss(PALETTES[theme], num('ny_focus'));
+    styleEl.textContent = themeCss(PALETTES[theme], num('ny_focus'), bool('ny_tint'));
     document.head.appendChild(styleEl);
   }
 
@@ -264,7 +272,16 @@
   }
 
   function playerOpen() {
-    try { return !!(Lampa.Player && Lampa.Player.opened && Lampa.Player.opened()); } catch (e) { return false; }
+    try { if (Lampa.Player && Lampa.Player.opened && Lampa.Player.opened()) return true; } catch (e) {}
+    // запасной способ: видимый слой плеера в DOM (на случай другой версии Lampa)
+    try {
+      var el = document.querySelector('.player');
+      if (el && window.getComputedStyle) {
+        var cs = window.getComputedStyle(el);
+        if (cs.display !== 'none' && cs.visibility !== 'hidden' && el.getBoundingClientRect().width > 0) return true;
+      }
+    } catch (e) {}
+    return false;
   }
 
   function frame(t) {
@@ -917,6 +934,11 @@
     var p = bool('ny_pause') && playerOpen();
     if (p === playing) return;
     playing = p;
+    try {
+      if (document.body.classList) {
+        if (p) document.body.classList.add('ny-playing'); else document.body.classList.remove('ny-playing');
+      }
+    } catch (e) {}
     clearTimeout(fadeTimer);
     if (p) {
       fadeSnow(false); frostHide(); garlandHide();
@@ -952,6 +974,7 @@
     p('ny_auto', 'trigger', null, 'Только в сезон', 'Включать эффекты с 1 декабря по 20 января');
     head('Интерфейс');
     p('ny_focus', 'select', { '0.2': 'Очень лёгкое', '0.32': 'Лёгкое (по умолчанию)', '0.5': 'Среднее', '1': 'Яркое (как раньше)' }, 'Прозрачность выделения', 'Насколько заметна цветная подсветка выбранного элемента');
+    p('ny_tint', 'trigger', null, 'Подсветка по углам', 'Цветное свечение слева сверху и справа снизу. Во время видео гаснет');
     p('ny_theme', 'select', { newyear: 'Новый год', winter: 'Зима', off: 'Выключено' }, 'Стиль интерфейса', 'Цвета меню, кнопок и рамок');
     p('ny_gpos', 'select', { off: 'Выключена', top: 'Сверху', bottom: 'Снизу', top_bottom: 'Сверху и снизу', sides: 'По бокам', all: 'Везде (по всему краю)' }, 'Гирлянда', 'Где показывать огоньки. Во время видео скрывается');
     head('Снегопад');
