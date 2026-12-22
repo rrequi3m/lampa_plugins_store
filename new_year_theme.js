@@ -35,7 +35,14 @@
     return v;
   }
   function bool(k) { var v = get(k); return v === true || v === 'true'; }
-  function num(k) { var n = parseFloat(get(k)); return isNaN(n) ? parseFloat(DEF[k]) : n; }
+  function num(k) {
+    var n = parseFloat(get(k));
+    if (isNaN(n)) n = parseFloat(DEF[k]);
+    if (k === 'ny_count') n = Math.max(5, Math.min(180, n));
+    if (k === 'ny_speed') n = Math.max(0.2, Math.min(3, n));
+    if (k === 'ny_fps') n = Math.max(12, Math.min(60, n));
+    return n;
+  }
 
   function inSeason() {
     var d = new Date(), m = d.getMonth(), day = d.getDate();
@@ -285,6 +292,10 @@
   }
 
   function frame(t) {
+    if (document.hidden) {
+      raf = 0;
+      return;
+    }
     raf = requestAnimationFrame(frame);
     var minDelta = 1000 / Math.max(10, num('ny_fps'));
     if (t - last < minDelta) return;
@@ -758,6 +769,10 @@
   }
 
   function frostFrame(now) {
+    if (document.hidden) {
+      frostRaf = 0;
+      return;
+    }
     frostRaf = requestAnimationFrame(frostFrame);
     if (frostStart === null) frostStart = now + frostDelay * 1000;
     if (now - frostLast < 1000 / Math.min(24, Math.max(10, num('ny_fps')))) return; // рост медленный: 24 кадров хватает
@@ -803,6 +818,10 @@
     return list;
   }
   function sparkFrame(now) {
+    if (document.hidden) {
+      frostSRaf = 0;
+      return;
+    }
     frostSRaf = requestAnimationFrame(sparkFrame);
     if (now - frostSLast < 85) return; // около 12 кадров в секунду: хватает для мерцания
     frostSLast = now;
@@ -1001,7 +1020,19 @@
   var rt = 0;
   window.addEventListener('resize', function () {
     clearTimeout(rt);
-    rt = setTimeout(function () { resize(); applyGarland(); buildFrost(); }, 250);
+    rt = setTimeout(function () {
+      resize();
+      applyGarland();
+      buildFrost();
+    }, 300);
+  });
+  // Возобновляем анимацию после возврата на вкладку, не тратя CPU в фоне.
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) {
+      if (bool('ny_snow') && !raf) startSnow();
+      if (frostOps.length && !frostRaf) startGrow(0);
+      if (frostSparks.length && !frostSRaf) startSpark();
+    }
   });
 
   function start() {
