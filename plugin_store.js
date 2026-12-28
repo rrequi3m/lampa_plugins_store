@@ -152,7 +152,7 @@
     ['stores', 'SkazTV / Pirates Store', 'https://skaztv.online/store.js', 'Магазин SkazTV'],
 
     // --- Добавлено по скриншотам ---
-    ['online', 'Rutube Фильмы', 'https://rrequi3m.github.io/lampa_plugins_store/rutube_movies.js', 'Поиск и просмотр фильмов через Rutube, без аккаунта'],
+    ['online', 'Rutube Фильмы', 'https://rrequi3m.github.io/lampa_plugins_store/rutube_movies.js', 'Rutube: карточки с превью, сериалы и аниме по сериям, сезон подряд. Без аккаунта'],
     ['online', 'Смотреть 4K', 'http://smotretk.com/online.js', 'Онлайн-просмотр 4K'],
     ['online', 'Showy WTCH (free)', 'http://wtch.ch/m', 'Showy, бесплатная версия'],
     ['online', 'Онлайн Filmix', 'https://bylampa.github.io/fx.js', 'Источник Filmix'],
@@ -363,7 +363,7 @@
   // ---------- Интерфейс ----------
   var NOTES = {
     'Торренты (torr.to)': 'Для работы TorrServer нужен личный адрес вида torr.to/ваш_ключ из бота. Без него возможна ошибка доступа.',
-    'Rutube Фильмы': 'Аккаунт не нужен. Первая версия, не проверена на реальном Rutube. Часть видео может быть недоступна в вашем регионе.',
+    'Rutube Фильмы': 'Аккаунт не нужен. Не проверена на реальном Rutube. Если видео открывается не на весь экран, выключите превью: Настройки → Rutube. Часть видео может быть недоступна в вашем регионе.',
     'Jackett': 'Нужен адрес вашего парсера (Jackett/Prowlarr) в настройках Lampa.',
     'Free TorrServer': 'Публичные серверы нестабильны: могут пропадать и тормозить.',
     'Torrent Manager': 'Нужен свой qBittorrent или Transmission.',
