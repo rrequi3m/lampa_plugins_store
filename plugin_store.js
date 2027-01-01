@@ -41,6 +41,8 @@
     ['online', 'Smotret24', 'http://smotret24.ru/online.js', 'Онлайн-просмотр в Full HD'],
     ['online', 'Synology NAS', 'https://and7ey.github.io/lampa/synology_nas.js', 'Видео с вашего Synology NAS'],
 
+    ['torrent', 'EasyTorrent', 'https://darkestclouds.github.io/plugins/easytorrent/easytorrent.min.js', 'Рекомендации торрентов: качество, озвучка, сиды, битрейт'],
+    ['torrent', 'TorrServer без лагов', 'https://rrequi3m.github.io/lampa_plugins_store/torrserver_tuner.js', 'Профили настройки TorrServer и профиль EasyTorrent без лагов'],
     ['torrent', 'Free TorrServer', 'https://bylampa.github.io/freetorr.js', 'Публичные TorrServer'],
     ['torrent', 'Jackett', 'https://bylampa.github.io/jackett.js', 'Подключение Jackett'],
     ['torrent', 'PubTorr', 'https://lampame.github.io/main/pubtorr.js', 'Публичные парсеры'],
@@ -364,6 +366,8 @@
   var NOTES = {
     'Торренты (torr.to)': 'Для работы TorrServer нужен личный адрес вида torr.to/ваш_ключ из бота. Без него возможна ошибка доступа.',
     'Rutube Фильмы': 'Аккаунт не нужен. Не проверена на реальном Rutube. Если видео открывается не на весь экран, выключите превью: Настройки → Rutube. Часть видео может быть недоступна в вашем регионе.',
+    'EasyTorrent': 'Пересортирует список торрентов по баллам. По умолчанию рассчитан на 4K-ТВ и быстрый интернет, для плавности поставьте профиль «без лагов» из плагина TorrServer без лагов. Окно настройки по QR-коду обращается к внешнему серверу автора.',
+    'TorrServer без лагов': 'Меняет настройки вашего TorrServer через его API (прежние значения сохраняются). Чужие публичные серверы не поддерживаются. Не проверялся на реальном TorrServer.',
     'Jackett': 'Нужен адрес вашего парсера (Jackett/Prowlarr) в настройках Lampa.',
     'Free TorrServer': 'Публичные серверы нестабильны: могут пропадать и тормозить.',
     'Torrent Manager': 'Нужен свой qBittorrent или Transmission.',
